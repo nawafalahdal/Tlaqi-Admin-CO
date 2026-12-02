@@ -2,18 +2,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { surveyPendingFrom, surveyPending, surveyMemberIdFor } from "@/lib/onboardingSurvey";
 import { auth, signOut } from "@/auth";
-import { canResendWelcome, canRequestWelcomeResend } from "@/lib/welcomeResend";
 import { portraitTone, portraitColorFor } from "@/lib/portraitTone";
 import { navFor, homeFor, raiseTicketHref } from "@/lib/navigation";
-import { isSigningRole } from "@/lib/signatures";
 import { prisma } from "@/lib/prisma";
 import { avatarUrl } from "@/lib/avatarUrl";
 import { openTicketsWhere } from "@/lib/tickets";
-import { canEnterMarketing, marketingActor } from "@/lib/marketing/access";
 import { getLocale, getDictionary } from "@/i18n/server";
 import { roleTitle } from "@/lib/gender";
 import { halfApprovedLeaders } from "@/lib/workflow";
-import { seniorNavCapabilities } from "@/lib/governance/senior";
+import { navViewerFor } from "@/lib/navViewer";
+import { taalAiStatus } from "@/lib/marketing/ai/registry";
 import { NavGlyph } from "../icons";
 import { SidebarProvider } from "./SidebarRail";
 import { GenderPrompt } from "../account/GenderPrompt";
@@ -46,8 +44,8 @@ export async function AppSidebar({ children }: { children: ReactNode }) {
   // صورةُ صاحب الحساب في ذيل القائمة: ختمُها وحده (لا الصورة) — والصورةُ
   // نفسُها موردٌ يُخزَّن في المتصفّح سنةً (`/api/avatar`)، فلا تُعاد مع كل
   // صفحة.
-  const [canWelcomeCards, stamp, badges, canMarketing, seniorCaps] = await Promise.all([
-    canResendWelcome(session).then((ok) => ok || canRequestWelcomeResend(session)),
+  const [viewer, stamp, badges] = await Promise.all([
+    navViewerFor(session),
     isMember
       ? prisma.member.findUnique({
           where: { id: session.user.id },
@@ -65,15 +63,6 @@ export async function AppSidebar({ children }: { children: ReactNode }) {
         })
       : prisma.user.findUnique({ where: { id: session.user.id }, select: { avatarVersion: true, gender: true, department: { select: { name: true, colorHex: true } } } }),
     badgesFor(session, s),
-    // بندٌ لا شرطٌ للصفحة: إن تعذّرت القراءة (جدولٌ لم يُرحَّل بعد مثلاً) سقط البندُ وبقيت القائمة
-    marketingActor(session).then(canEnterMarketing).catch((err) => {
-      console.error("تعذّر حسابُ دخول وكيل التسويق:", err instanceof Error ? err.name : typeof err);
-      return false;
-    }),
-    seniorNavCapabilities(session).catch((err) => {
-      console.error("تعذّر حسابُ بنود الإدارة العليا:", err instanceof Error ? err.name : typeof err);
-      return new Set<string>();
-    }),
   ]);
   // **استبيانُ الانضمام الإلزامي:** العضوُ المعتمَدُ الذي طُلب منه ولم يُجب لا تُفتح له مساحةُ العمل —
   // كلُّ تخطيطٍ فيها يمرّ من هنا (البوابة، والتذاكر، واللجان، ووكيل التسويق، والتقويم، والتنبيهات)
@@ -86,18 +75,6 @@ export async function AppSidebar({ children }: { children: ReactNode }) {
     const twinId = await surveyMemberIdFor(session);
     if (twinId && (await surveyPending(twinId))) redirect("/onboarding-survey");
   }
-  const viewer = {
-    role: session.user.role,
-    departmentSlug: session.user.departmentSlug,
-    canSign: isSigningRole(session.user.role),
-    canWelcomeCards,
-    canMarketing,
-    canSenior: seniorCaps.has("board_view"),
-    canGovernanceLog: seniorCaps.has("governance_log_view"),
-    canMembershipDecide: seniorCaps.has("membership_decide"),
-    canAssessments: session.user.role === "super_admin" || session.user.role === "executive",
-    canAgreementsAdmin: seniorCaps.has("agreements_view") || seniorCaps.has("agreements_manage"),
-  };
   const avatar = avatarUrl(isMember ? "member" : "user", session.user.id, stamp?.avatarVersion);
   // خلفيةُ الصورة بلون انتمائه كما في الهيكل والسجلّ — لا برتقاليٌّ ثابت
   const avatarTone = portraitTone(portraitColorFor(session.user.role, stamp?.department)).background;
@@ -154,6 +131,7 @@ export async function AppSidebar({ children }: { children: ReactNode }) {
       raise={{ href: raiseTicketHref(viewer), label: t.composer.cta }}
       avatar={avatar}
       avatarTone={avatarTone}
+      taalAi={taalAiStatus().state === "ready"}
     >
       {/* من لم يختر مخاطبته يُسأل مرّةً هنا — وما بعد الاختيار لا يظهر */}
       {stamp && !stamp.gender && <GenderPrompt />}

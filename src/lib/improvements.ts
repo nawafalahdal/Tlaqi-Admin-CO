@@ -138,11 +138,50 @@ export function canTriage(role: string): boolean {
  *  ووجهتُها المؤسس. فإن لم يكن ثَمَّ مؤسسٌ نشط فالتنفيذي — ولا تُترَك
  *  بلا وجهة: تذكرةٌ بلا وجهةٍ تَقف إلى الأبد.
  */
+/** تفاصيلُ البلاغ المنظَّمة من «تال» — كلُّها اختيارية، وما كُتب منها يُلحق بالوصف ليُقرأ حيث تُقرأ التذكرة */
+export type ImprovementDetails = {
+  location?: string;
+  expected?: string;
+  actual?: string;
+  problem?: string;
+  solution?: string;
+  impact?: string;
+};
+const DETAIL_LABEL: Record<keyof ImprovementDetails, string> = {
+  location: "المكان",
+  expected: "المتوقَّع",
+  actual: "ما حدث فعلاً",
+  problem: "المشكلة التي تعالجها",
+  solution: "الحل المقترح",
+  impact: "الأثر المتوقَّع",
+};
+const MAX_DETAIL = 1000;
+
+/** مرفقُ البلاغ: صورةٌ واحدة (لقطةُ شاشة) بحجمٍ محدود. والنوعُ يُعرف من بايتات الملف لا من اسمه أو ما ادّعاه المتصفّح. */
+export type ImprovementAttachment = { fileName: string; bytes: Uint8Array };
+export const ATTACHMENT_MAX_BYTES = 2_000_000;
+
+export function sniffImage(b: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return "image/png";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 12 && String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+/** اسمُ ملفٍ آمنٌ للعرض والتنزيل: بلا مسارٍ ولا محارفِ تحكّم، وبامتدادٍ يطابق نوعه */
+function safeFileName(name: string, mime: string): string {
+  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+  const base = name.split(/[\\/]/).pop()!.replace(/[\u0000-\u001f"<>|:*?]/g, "").replace(/\.[^.]*$/, "").trim().slice(0, 80);
+  return `${base || "screenshot"}.${ext}`;
+}
+
 export async function submitImprovement(opts: {
   kind: ImprovementKind;
   title: string;
   note: string;
   context?: unknown;
+  details?: ImprovementDetails;
+  attachment?: ImprovementAttachment | null;
   session: Session;
 }): Promise<{ ok: true; ticketNumber: number } | { ok: false; reason: string }> {
   const title = opts.title.trim().slice(0, MAX_TITLE);
@@ -151,6 +190,32 @@ export async function submitImprovement(opts: {
   if (note.length < 5) {
     return { ok: false, reason: "اشرح الملاحظة في سطرٍ على الأقل — المُصلِحُ يقرؤه" };
   }
+
+  // المرفقُ يُفحص قبل أي كتابة: صورةٌ حقيقية بحجمٍ محدود، أو لا مرفق
+  let file: { fileName: string; mimeType: string; data: Uint8Array<ArrayBuffer>; byteSize: number; sha256: string } | null = null;
+  if (opts.attachment && opts.attachment.bytes.length > 0) {
+    const bytes = opts.attachment.bytes;
+    if (bytes.length > ATTACHMENT_MAX_BYTES) return { ok: false, reason: "الصورةُ أكبر من ٢ ميغابايت — صغّرها أو التقط جزءاً من الشاشة" };
+    const mime = sniffImage(bytes);
+    if (!mime) return { ok: false, reason: "المرفقُ صورةٌ فقط (PNG أو JPG أو WEBP)" };
+    const { createHash } = await import("node:crypto");
+    file = {
+      fileName: safeFileName(opts.attachment.fileName, mime),
+      mimeType: mime,
+      data: new Uint8Array(bytes),
+      byteSize: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+  }
+
+  // التفاصيلُ المنظَّمة: مقصوصةٌ، وما كُتب منها يُلحق بالوصف فيقرؤه المُصلِحُ في كل موضع (الصندوق والإكسل)
+  const details: ImprovementDetails = {};
+  for (const k of Object.keys(DETAIL_LABEL) as (keyof ImprovementDetails)[]) {
+    const v = opts.details?.[k];
+    if (typeof v === "string" && v.trim()) details[k] = v.trim().slice(0, MAX_DETAIL);
+  }
+  const extra = (Object.keys(details) as (keyof ImprovementDetails)[]).map((k) => `— ${DETAIL_LABEL[k]}: ${details[k]}`);
+  const description = extra.length ? `${note}\n\n${extra.join("\n")}` : note;
 
   // الوجهةُ: المؤسسُ، وإلّا فالتنفيذي
   const owner =
@@ -168,22 +233,38 @@ export async function submitImprovement(opts: {
   // المهلةُ تُكتَب لأن العمودَ لازم، ولا تُقرأ: التحسيناتُ خارج الكنس
   const due = new Date(Date.now() + TICKET_STAGE_DAYS * 86_400_000);
 
-  const created = await prisma.ticket.create({
-    data: {
-      subject: `${KIND_LABEL[opts.kind]}: ${title}`,
-      description: note,
-      memberId: isMember ? opts.session.user.id : null,
-      raisedByUserId: isMember ? null : opts.session.user.id,
-      targetUserId: owner.id,
-      stage: "department",
-      stageDueAt: due,
-      firstDueAt: due,
-      improvementKind: opts.kind,
-      improvementState: "new",
-      status: "open",
-      pageContext: cleanContext(opts.context),
-    },
-    include: TICKET_INCLUDE,
+  // لقطةُ المُبلِّغ لحظةَ الرفع: دورُه وقسمُه — تُقرأ في الصندوق ولا تُحسب منها صلاحية
+  const departmentId = opts.session.user.departmentId ?? null;
+  const department = departmentId
+    ? await prisma.department.findUnique({ where: { id: departmentId }, select: { name: true } })
+    : null;
+
+  const created = await prisma.$transaction(async (tx) => {
+    const t = await tx.ticket.create({
+      data: {
+        subject: `${KIND_LABEL[opts.kind]}: ${title}`,
+        description,
+        improvementDetails: {
+          ...details,
+          reporterRole: opts.session.user.role,
+          reporterDepartment: department?.name ?? null,
+          source: "taal",
+        },
+        memberId: isMember ? opts.session.user.id : null,
+        raisedByUserId: isMember ? null : opts.session.user.id,
+        targetUserId: owner.id,
+        stage: "department",
+        stageDueAt: due,
+        firstDueAt: due,
+        improvementKind: opts.kind,
+        improvementState: "new",
+        status: "open",
+        pageContext: cleanContext(opts.context),
+      },
+      include: TICKET_INCLUDE,
+    });
+    if (file) await tx.ticketAttachment.create({ data: { ticketId: t.id, ...file } });
+    return t;
   });
 
   // ولا بريد: المؤسسُ يَفتح صندوقَه فيَراها، وحدُّ الإرسال محدود
@@ -326,7 +407,21 @@ const INBOX_SELECT = {
   createdAt: true,
   member: { select: { fullName: true } },
   raisedByUser: { select: { fullName: true } },
+  improvementDetails: true,
+  attachments: { select: { id: true, fileName: true, byteSize: true }, orderBy: { createdAt: "asc" } },
 } as const;
+
+/** من يقرأ مرفقَ ملاحظة: صاحبُها، ومن يفرز الصندوق — ولا أحدَ غيرهما */
+export async function attachmentFor(session: Session, ticketId: string, attachmentId: string) {
+  const a = await prisma.ticketAttachment.findFirst({
+    where: { id: attachmentId, ticketId },
+    select: { fileName: true, mimeType: true, data: true, ticket: { select: { improvementKind: true, memberId: true, raisedByUserId: true } } },
+  });
+  if (!a?.ticket.improvementKind) return null;
+  const mine = a.ticket.memberId === session.user.id || a.ticket.raisedByUserId === session.user.id;
+  if (!mine && !canTriage(session.user.role)) return null;
+  return { fileName: a.fileName, mimeType: a.mimeType, data: a.data };
+}
 
 /** حدُّ الصندوق — يُقرأ ولا يُمسَح كاملاً */
 export const INBOX_TAKE = 200;

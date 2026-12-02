@@ -21,6 +21,22 @@ export const dynamic = "force-dynamic";
  *  ومن لا يُقرّر يَرى ملاحظاتِه وحدها. ولو فُصلتا لصار على المؤسس أن
  *  يَتجوّل بين شاشتين ليَعرف ماذا ينتظره.
  */
+/** دورُ المُبلِّغ وقسمُه كما حُفظا لحظةَ الرفع — نصٌّ للعرض وحده */
+function reporterOf(details: unknown): string | null {
+  if (!details || typeof details !== "object") return null;
+  const d = details as { reporterRole?: unknown; reporterDepartment?: unknown };
+  const role = typeof d.reporterRole === "string" ? ROLE_LABEL[d.reporterRole] ?? null : null;
+  const dept = typeof d.reporterDepartment === "string" && d.reporterDepartment ? d.reporterDepartment : null;
+  return [role, dept].filter(Boolean).join(" · ") || null;
+}
+const ROLE_LABEL: Record<string, string> = {
+  super_admin: "المؤسس",
+  executive: "الرئيس التنفيذي",
+  operations_officer: "مسؤول التشغيل",
+  department_admin: "قائد قسم",
+  member: "عضو",
+};
+
 export default async function ImprovementsPage() {
   const locale = await getLocale();
   const L = getDictionary(locale).rImprPage;
@@ -108,7 +124,26 @@ export default async function ImprovementsPage() {
                           {ctx.viewport && <span dir="ltr">{fmt(L.size, ctx.viewport)}</span>}
                           {ctx.theme && <span>{L.theme}{ctx.theme === "dark" ? L.dark : L.light}</span>}
                           {ctx.locale && <span dir="ltr">{ctx.locale}</span>}
+                          {/* لقطةُ المُبلِّغ لحظةَ الرفع (من «تال»): دورُه وقسمُه */}
+                          {reporterOf(t.improvementDetails) && <span>{reporterOf(t.improvementDetails)}</span>}
                         </p>
+
+                        {t.attachments.length > 0 && (
+                          <p className="mt-2 flex flex-wrap gap-2">
+                            {t.attachments.map((a) => (
+                              <a
+                                key={a.id}
+                                href={`/api/tickets/${t.id}/attachments/${a.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-lg border border-black/10 px-2.5 py-1 text-[11px] font-bold text-black/65 hover:bg-black/[0.04]"
+                                data-attachment
+                              >
+                                {fmt(L.attachment, a.fileName)}
+                              </a>
+                            ))}
+                          </p>
+                        )}
 
                         {t.userRejectedAt && (
                           <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{L.itsAuthorTriedIt}</p>

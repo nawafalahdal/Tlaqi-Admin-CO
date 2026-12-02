@@ -7,7 +7,7 @@ import { ThemedLockup } from "../Logo";
 import { ThemeToggle } from "../ThemeToggle";
 import { LocaleToggle } from "../LocaleToggle";
 import { ControlGroup, ControlDivider } from "../ControlGroup";
-import { ImproveButton } from "../ImproveButton";
+import { Taal } from "../taal/Taal";
 
 /** شريطُ مساحة العمل — واحدٌ يُرسَم في الغلاف، لا ترويسةٌ في كل صفحة.
  *
@@ -23,12 +23,14 @@ import { ImproveButton } from "../ImproveButton";
  *  - **الجوال:** الشعارُ يعود إلى البيت، وزرُّ قائمةٍ يجمع بنودَ القائمة
  *    نفسها وقائمةَ الحساب نفسها — بلا نسخةٍ ثانيةٍ من أيٍّ منهما. */
 export function WorkspaceBar({
+  taalAi = false,
   homeHref,
   userName,
   roleName,
   account,
   renderNav,
 }: {
+  taalAi?: boolean;
   homeHref: string;
   userName: string;
   roleName: string;
@@ -92,7 +94,7 @@ export function WorkspaceBar({
         )}
       </header>
       {/* «تحسين» العائم: مرّةً واحدةً في كل شاشة عمل */}
-      <ImproveButton />
+      <Taal userName={userName} aiReady={taalAi} />
     </>
   );
 }

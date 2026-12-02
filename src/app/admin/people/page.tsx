@@ -1,13 +1,9 @@
 import Link from "next/link";
-import type { Session } from "next-auth";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { peopleViewsFor, type PeopleView } from "@/lib/peopleViews";
 import { getLocale, getDictionary } from "@/i18n/server";
-import { canResendWelcome, canRequestWelcomeResend } from "@/lib/welcomeResend";
-import { canIssueCertificates } from "@/lib/recognitionDesk";
-import { canManageOnboardingSurvey } from "@/lib/onboardingSurvey";
-import { canAssignAssessments } from "@/lib/assessments";
 import { AssessmentsView } from "@/app/senior/(board)/assessments/AssessmentsView";
 import { RegisterView } from "./RegisterView";
 import { JoinsView } from "./JoinsView";
@@ -18,26 +14,8 @@ import { OnboardingView } from "../onboarding/OnboardingView";
 
 export const dynamic = "force-dynamic";
 
-const VIEWS = ["register", "invites", "joins", "assessments", "terminations", "welcome", "onboarding"] as const;
-type View = (typeof VIEWS)[number];
-
-/** من يرى أيَّ تبويب — **الشروطُ نفسُها التي كانت على كل صفحةٍ وحدها**، وكلُّ تبويبٍ يفحص صلاحيته ثانيةً، والإجراءاتُ في الخادم */
-async function viewsFor(session: Session): Promise<View[]> {
-  const r = session.user.role;
-  const top = r === "super_admin" || r === "executive";
-  const welcome = (await canResendWelcome(session)) || (await canRequestWelcomeResend(session)) || canIssueCertificates(r);
-  const can: Record<View, boolean> = {
-    register: top,
-    invites: top,
-    joins: r !== "member",
-    terminations: top || r === "department_admin",
-    welcome,
-    onboarding: canManageOnboardingSurvey(r),
-    // اختباراتُ الأعضاء (تقييمُ عضوٍ قائم) — كانت عنصراً مستقلّاً في القائمة
-    assessments: top || (await canAssignAssessments(session)),
-  };
-  return VIEWS.filter((v) => can[v]);
-}
+type View = PeopleView;
+const viewsFor = peopleViewsFor;
 
 /** **«الأعضاء» — إدارةُ الأشخاص في مكانٍ واحد** (طلبُ المؤسس، 24 نوفمبر 2026).
  *

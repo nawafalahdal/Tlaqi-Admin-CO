@@ -74,6 +74,39 @@ export function aiDiagnostics(env: Env = process.env) {
   };
 }
 
+/** **حالةُ «تال — المساعد الذكي»** — المزوّدُ والمفتاحُ نفساهما، وموافقةٌ مستقلةٌ على التكلفة.
+ *
+ *  ١) المزوّد: `TAAL_AI_PROVIDER` أو — إن غاب — مزوّدُ التسويق `MARKETING_AI_PROVIDER`.
+ *  ٢) المفتاح: `ANTHROPIC_API_KEY` نفسُه (يُقرأ وجودُه ولا يُطبع).
+ *  ٣) `TAAL_AI_ENABLED=1` — موافقةُ المالك على تكلفة «تال» وحده؛ تفعيلُ التسويق لا يفعّله.
+ *  والنموذج `TAAL_AI_MODEL` (وإلّا الافتراضي). ولا يعمل في نشرة معاينة. وحين يُعطَّل لا يتوقّف «تال»:
+ *  يبحث في دليل الخدمات بلا ذكاءٍ اصطناعي، والبلاغاتُ تُكتب يدوياً. */
+export function taalAiStatus(env: Env = process.env): AiStatus["text"] {
+  const raw = (env.TAAL_AI_PROVIDER ?? env.MARKETING_AI_PROVIDER)?.trim().toLowerCase();
+  const provider = raw ? PROVIDERS[raw] ?? raw : undefined;
+  const off = (state: AiState, reason: string, p: string | null = provider ?? null) => ({ state, provider: p, model: null, simulated: false, reason });
+  if (!provider) return off("not_configured", "no_provider", null);
+  if (provider === "anthropic") {
+    if (!keyOf(env)) return off("not_configured", "no_key");
+    if (deploymentEnv(env) === "preview") return off("disabled", "preview");
+    if (!ON.has(env.TAAL_AI_ENABLED?.trim().toLowerCase() ?? "")) return off("disabled", "not_enabled");
+    return { state: "ready", provider, model: env.TAAL_AI_MODEL?.trim() || DEFAULT_MODEL, simulated: false, reason: null };
+  }
+  if (provider === "simulated") {
+    if (deploymentEnv(env) !== "development" || env.NODE_ENV !== "development") return off("disabled", "simulated_not_allowed");
+    return { state: "ready", provider, model: "simulated", simulated: true, reason: null };
+  }
+  return off("not_configured", "unknown_provider");
+}
+
+export function taalProvider(env: Env = process.env): TextProvider | null {
+  const s = taalAiStatus(env);
+  if (s.state !== "ready") return null;
+  if (s.provider === "anthropic") return anthropicProvider({ apiKey: keyOf(env)!, model: s.model ?? undefined });
+  if (s.provider === "simulated") return simulatedProvider();
+  return null;
+}
+
 export function textProvider(env: Env = process.env): TextProvider | null {
   const s = aiStatus(env).text;
   if (s.state !== "ready") return null;

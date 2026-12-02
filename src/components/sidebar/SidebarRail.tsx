@@ -63,6 +63,7 @@ export function SidebarProvider({
   raise,
   avatar,
   avatarTone,
+  taalAi = false,
   children,
 }: {
   items: NavItem[];
@@ -74,6 +75,8 @@ export function SidebarProvider({
   avatar: string | null;
   /** خلفيةُ الصورة بلون انتماء صاحبها — تُحسَب في الخادم (`portraitColorFor`) */
   avatarTone: string;
+  /** «تال» بالذكاء الاصطناعي متاحٌ الآن (من الإعدادات على الخادم) — وإلا يعمل بالبحث في الدليل */
+  taalAi?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname() ?? "";
@@ -95,6 +98,7 @@ export function SidebarProvider({
       )}
       {!bare && (
         <WorkspaceBar
+          taalAi={taalAi}
           homeHref={homeHref}
           userName={userName}
           roleName={roleName}

@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
-import { CHAT_LIMITS, LIMITS, ProviderError, type ChatRequest, type ChatResult, type TextProvider, type TextRequest, type TextResult } from "./provider";
+import { CHAT_LIMITS, LIMITS, ProviderError, type ChatRequest, type ChatResult, type StructuredRequest, type StructuredResult, type TextProvider, type TextRequest, type TextResult } from "./provider";
 
 /** مزوّدُ Claude — عبر المكتبة الرسمية، ولا يُستدعى إلا إذا فُعّل صراحةً (`registry.ts`).
  *
@@ -162,6 +162,41 @@ export function anthropicProvider(opts: { apiKey: string; model?: string; fetch?
       const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
       if (!text) throw new ProviderError("bad_output", "empty");
       return { text, model: response.model, usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens } };
+    },
+
+    /** ردٌّ منظَّمٌ بمخطّطٍ يمرّره المستدعي («تال»). السياقُ في تعليمات النظام موسوماً بأنه بيانات،
+     *  ولا أدوات: النموذجُ يختار من قائمةٍ يُعيد الخادمُ فحصَها، ولا يملك أن يفعل شيئاً. */
+    async structured<T>(req: StructuredRequest<T>, signal?: AbortSignal): Promise<StructuredResult<T>> {
+      const messages = chatMessages(req);
+      if (messages.length === 0) throw new ProviderError("invalid_request", "empty");
+      const fmt = betaZodOutputFormat(req.schema as never);
+      let response;
+      try {
+        response = await client.beta.messages.create(
+          {
+            model,
+            max_tokens: req.maxTokens ?? 2000,
+            betas: ["server-side-fallback-2026-07-01", "structured-outputs-2025-12-15"],
+            fallbacks: "default",
+            output_config: { effort: "low", format: fmt },
+            system: `${req.system}\n\n<platform_context>\n${req.context.slice(0, req.contextLimit ?? CHAT_LIMITS.context)}\n</platform_context>`,
+            messages,
+          },
+          { signal }
+        );
+      } catch (e) {
+        throw classify(e);
+      }
+      if (response.stop_reason === "refusal") throw new ProviderError("refused", response.stop_details?.category ?? "refusal");
+      if (response.stop_reason === "max_tokens") throw new ProviderError("bad_output", "max_tokens");
+      const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+      let value: T;
+      try {
+        value = req.schema.parse(JSON.parse(text));
+      } catch {
+        throw new ProviderError("bad_output", "schema");
+      }
+      return { value, model: response.model, usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens } };
     },
   };
 }

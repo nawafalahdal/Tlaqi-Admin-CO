@@ -528,7 +528,8 @@ export async function alertsForMember(opts: {
         tone: "warn",
         title: fmt(L.fixedNotesAwaitYour, awaitingMe),
         body: L.tryItAndConfirm,
-        href: "/admin/improvements",
+        // العضوُ لا يبلغ صفحاتِ الإدارة (`proxy`) — فيُفتح له «تال» على «بلاغاتي» حيث يَشهد بالإصلاح
+        href: "/member?taal=mine",
         cta: L.tryIt,
       });
     }

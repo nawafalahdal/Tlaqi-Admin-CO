@@ -3,6 +3,8 @@
  *  منطقُ الأعمال (المهامّ، الاقتراحات، الاعتماد) لا يعرف إلا هذه الأنواع. وإضافةُ
  *  مزوّدٍ آخر = ملفٌّ يحقّق `TextProvider`، لا تعديلٌ في المسار. */
 
+import type { ZodType } from "zod/v4";
+
 export type TextRequest = {
   /** ما يحتاجه الكاتب: الموجز والمنصة والمقاس والمسودة — بلا بياناتٍ شخصية */
   brief: { campaign: string; objective: string | null; audience: string | null; keyMessage: string | null };
@@ -41,6 +43,11 @@ export type ChatRequest = {
 };
 export type ChatResult = { text: string; model: string; usage?: { inputTokens: number; outputTokens: number } };
 
+/** ردٌّ منظَّمٌ بمخطّط (zod) — يستعمله «تال». المخطّطُ يُطبَّق عند المزوّد ويُعاد فحصُه هنا،
+ *  وما لا يطابقه فشلٌ مصنَّف (`bad_output`) لا نصٌّ يُعرض. */
+export type StructuredRequest<T> = ChatRequest & { schema: ZodType<T>; maxTokens?: number; contextLimit?: number };
+export type StructuredResult<T> = { value: T; model: string; usage?: { inputTokens: number; outputTokens: number } };
+
 export interface TextProvider {
   readonly id: string;
   readonly model: string;
@@ -49,6 +56,8 @@ export interface TextProvider {
   generate(req: TextRequest, signal?: AbortSignal): Promise<TextResult>;
   /** مزوّدٌ بلا شات يُعامَل في الشات «غيرَ مهيّأ» */
   chat?(req: ChatRequest, signal?: AbortSignal): Promise<ChatResult>;
+  /** مزوّدٌ بلا ناتجٍ منظَّم يُعامَل في «تال» كأنه غيرُ مهيّأ — فيعمل البحثُ في الدليل */
+  structured?<T>(req: StructuredRequest<T>, signal?: AbortSignal): Promise<StructuredResult<T>>;
 }
 
 /** حدودُ المدخلات — يُقصّ ما زاد قبل أن يُرسل شيء */

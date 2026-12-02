@@ -1004,6 +1004,10 @@ model Ticket {
   /// الفكرةُ حين تصير عملاً: مهمّةٌ في أسبوعٍ أو هدفٌ في الخطة
   convertedTaskId    String?
   convertedGoalId    String?
+  /// تفاصيلُ البلاغ المنظَّمة من «تال» (المكان، المتوقَّع، ما حدث، الحل، الأثر…) ولقطةُ دور المُبلِّغ وقسمه
+  /// لحظةَ الرفع — تُقرأ ولا تُحسب منها صلاحية
+  improvementDetails Json?
+  attachments        TicketAttachment[]
 
   sheetRow           Int?
   createdAt          DateTime     @default(now())
@@ -1020,6 +1024,32 @@ model Ticket {
 /// **والقائمةُ قصيرةٌ عمداً:** كلُّ خيارٍ زائدٍ وقفةٌ يَتردّد عندها من
 /// كان سيُبلغ، وكلُّ وقفةٍ تُفقِد ملاحظة. وهذه الثلاثةُ تَستوعب ما
 /// يُبلَّغ عنه فعلاً: شيءٌ معطوب، أو شيءٌ غامض، أو شيءٌ يُقترَح.
+/// مرفقُ تذكرة (لقطةُ شاشةٍ لبلاغ «تال») — صورةٌ وحدها بحجمٍ محدود، تُحفظ في القاعدة كملفات التسويق،
+/// ويقرؤها من يرى التذكرة (المُبلِّغ ومن يفرز التحسينات) عبر مسارٍ محروس
+model TicketAttachment {
+  id          String   @id @default(cuid())
+  ticketId    String
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fileName    String
+  mimeType    String
+  byteSize    Int
+  sha256      String
+  data        Bytes
+  createdAt   DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+/// حصّةُ «تال» اليومية — عدّادُ أسئلةٍ لكل حسابٍ في يومٍ بتوقيت الرياض. لا يُحفظ نصُّ سؤالٍ ولا جواب.
+model TaalUsage {
+  actorKey  String
+  day       String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@id([actorKey, day])
+}
+
 enum ImprovementKind {
   /// عطبٌ: شيءٌ لا يعمل كما يُنتظَر
   bug

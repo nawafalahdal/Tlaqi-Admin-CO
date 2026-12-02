@@ -1,4 +1,4 @@
-/** زرُّ «تحسين» ودرجُه في متصفّحٍ حقيقي — يُفتَح، ويُرسِل، ويُغلَق.
+/** زرُّ «تال» (مكانَ «تحسين») ولوحتُه في متصفّحٍ حقيقي — يُفتَح، ويُرسِل بلاغاً، ويُغلَق.
  *
  *  **وما لا تراه اختباراتُ الطبقة الخلفية:** الدرجُ مكوّنٌ عميلٌ بسياقٍ
  *  يُلتقَط من المتصفّح نفسِه. و`e2e-improvements.ts` يُمرّر السياقَ بيدي
@@ -57,7 +57,7 @@ for (const path of ["/admin", "/plans", "/calendar", "/admin/execution"]) {
   await page.goto(BASE + path, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2500);
   const n = await page.locator("button.improve-btn").count();
-  check(n === 1, `زرٌّ واحدٌ لـ«تحسين» في ${path} — لا اثنان`, `${n}`);
+  check(n === 1, `زرٌّ واحدٌ لـ«تال» في ${path} — لا اثنان`, `${n}`);
   const pos = await page.locator("button.improve-btn").first().evaluate((e) => {
     const r = e.getBoundingClientRect();
     return { fixed: getComputedStyle(e).position === "fixed", right: r.right, bottom: r.bottom,
@@ -67,7 +67,7 @@ for (const path of ["/admin", "/plans", "/calendar", "/admin/execution"]) {
   check(pos.fixed, `وعائمٌ في ${path}`);
   check(pos.right <= pos.vw && pos.bottom <= pos.vh, `وداخلَ الشاشة في ${path}`);
   check(pos.h >= 44, `وهدفُ لمسٍ ≥ ٤٤ بكسل`, `${pos.w}×${pos.h}`);
-  check(pos.name.includes("تحسين") && !pos.name.includes("عطب"), `واسمُه «تحسين» لا «عطب»`, pos.name);
+  check(pos.name.includes("تال"), `واسمُه «تال»`, pos.name);
 }
 
 // ── والجوال — حيث كانت أدواتُ الترويسة مخفيّةً ومُكرَّرة
@@ -94,7 +94,7 @@ await page.waitForTimeout(3000);
 const before = page.url();
 await page.locator("button.improve-btn").first().click();
 await page.waitForTimeout(600);
-check(await page.locator('[role="dialog"].improve-sheet').isVisible(),
+check(await page.locator('[role="dialog"].taal-sheet').isVisible(),
   "**يُفتَح درجاً فوق الصفحة**");
 check(page.url() === before, "ولا ينتقل بالصفحة — ما خلفه يبقى كما كان", page.url());
 check((await page.locator('[role="dialog"]').getAttribute("aria-modal")) === "true",
@@ -103,7 +103,7 @@ check((await page.locator('[role="dialog"]').getAttribute("aria-modal")) === "tr
 // ── Escape يُغلقه، والتركيزُ يعود إلى الزرّ
 await page.keyboard.press("Escape");
 await page.waitForTimeout(400);
-check((await page.locator(".improve-sheet").count()) === 0, "**وEscape يُغلقه**");
+check((await page.locator(".taal-sheet").count()) === 0, "**وEscape يُغلقه**");
 check(await page.evaluate(() =>
   document.activeElement?.classList.contains("improve-btn") ?? false),
   "والتركيزُ يعود إلى الزرّ — لا يَضيع في الصفحة");
@@ -113,24 +113,30 @@ await page.locator("button.improve-btn").first().click();
 await page.waitForTimeout(500);
 await page.mouse.click(10, 10);
 await page.waitForTimeout(400);
-check((await page.locator(".improve-sheet").count()) === 0, "والنقرُ على الظلّ يُغلقه");
+check((await page.locator(".taal-sheet").count()) === 0, "والنقرُ على الظلّ يُغلقه");
 
-// ── يُرسِل فعلاً، والسياقُ يَصل
+// ── يُرسِل فعلاً: «أبلغ عن مشكلة» ← الحقول ← المراجعة ← الإرسال، والسياقُ يَصل
 await page.locator("button.improve-btn").first().click();
 await page.waitForTimeout(500);
-const title = `فحصُ الدرج ${Date.now()}`;
-await page.locator('.improve-kinds button[role=radio]:has-text("غير واضح")').click();
-check((await page.inputValue('input[name="kind"]')) === "confusing", "واختيارُ «غير واضح» يضبط النوعَ المُرسَل");
-check((await page.locator('.improve-kinds [aria-checked="true"]').count()) === 1, "ونوعٌ واحدٌ مختارٌ في كل لحظة");
-await page.fill('input[name="title"]', title);
-await page.fill('textarea[name="note"]', "هذه ملاحظةٌ من فحصِ العَرْض — تُحذَف بعده.");
-const ctxSent = await page.inputValue('input[name="context"]');
-check(ctxSent.length > 2 && ctxSent.includes("/admin/execution"),
-  "**والسياقُ ملتقَطٌ قبل الإرسال — لا حقلٌ فارغ**", ctxSent.slice(0, 120));
-await page.locator('button:has-text("إرسال الملاحظة")').click();
+check((await page.locator("[data-taal-option]").count()) === 3, "**ثلاثةُ خياراتٍ في البداية — لا غير**");
+await page.locator('[data-taal-option="report"]').click();
+await page.waitForTimeout(400);
+// بلا ذكاءٍ مفعّل تُفتح الحقولُ مباشرة؛ ومعه يبدأ بالكلام الحرّ — «أكمل بنفسي» يتخطّاه
+if (await page.locator('button:has-text("أكمل بنفسي")').count()) await page.locator('button:has-text("أكمل بنفسي")').click();
+const title = `فحصُ «تال» ${Date.now()}`;
+await page.locator('.taal-kinds button[role=radio]:has-text("غير واضح")').click();
+check((await page.locator('.taal-kinds [aria-checked="true"]').count()) === 1, "ونوعٌ واحدٌ مختارٌ في كل لحظة");
+await page.locator("[data-taal-review-btn]").click();
+check((await page.locator(".taal-err").count()) > 0, "**والتحقّقُ في مكانه بالعربية — لا فقاعةَ المتصفّح**");
+await page.fill("#taal-f-title", title);
+await page.fill("#taal-f-note", "هذه ملاحظةٌ من فحصِ العَرْض — تُحذَف بعده.");
+await page.locator("[data-taal-review-btn]").click();
+await page.waitForTimeout(400);
+check(await page.locator("[data-taal-review]").isVisible(), "**ومراجعةٌ قبل الإرسال**");
+await page.locator("[data-taal-submit]").click();
 await page.waitForTimeout(4000);
 const body = (await page.textContent("body")) ?? "";
-check(/وصلت ملاحظتك/.test(body), "**وتُرسَل فيُقال لصاحبها إنها وصلت برقمها**");
+check(/وصلت، شكراً لك/.test(body), "**وتُرسَل فيُقال لصاحبها إنها وصلت برقمها**");
 const numMatch = body.match(/#(\d+)/);
 check(!!numMatch, "ومعها رقمُها", numMatch?.[0] ?? "—");
 
