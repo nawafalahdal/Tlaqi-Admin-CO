@@ -78,7 +78,7 @@ async function main() {
     };
     const memberProbe: TaalViewer = { ...probe, nav: { role: "member" }, home: "/member", newTicket: "/member/tickets/new" };
     const bad = TAAL_SERVICES.flatMap((s) => [s.href(probe), s.href(memberProbe)])
-      .map((h) => h.split("?")[0])
+      .map((h) => h.split(/[?#]/)[0])
       .filter((h) => !routes.some((r) => r.test(h)));
     chk("كلُّ روابط الدليل صفحاتٌ موجودة في التطبيق", bad.length === 0, bad.join(", ") || `${TAAL_SERVICES.length} بنداً`);
     chk("معرّفاتُ الدليل فريدة", new Set(TAAL_SERVICES.map((s) => s.id)).size === TAAL_SERVICES.length);

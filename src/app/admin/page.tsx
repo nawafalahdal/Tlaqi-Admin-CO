@@ -149,7 +149,7 @@ export default async function AdminPage() {
   const nextGoal = goals.filter((g) => g.dueDate >= now).sort((a, b) => +a.dueDate - +b.dueDate)[0] ?? null;
   const metrics = [
     { v: board.counts.open, l: to.mOpen, s: board.counts.late > 0 ? n(to.mOpenLate, board.counts.late) : to.mOpenOk, href: "/admin/tickets", hot: board.counts.late > 0 },
-    { v: pendingJoins, l: to.mJoins, s: to.mJoinsSub, href: "/admin/approvals#joins" },
+    { v: pendingJoins, l: to.mJoins, s: to.mJoinsSub, href: "/admin/people?view=joins" },
     { v: goals.length, l: to.mGoals, s: nextGoal ? to.mGoalsNext.replace("{d}", formatDate(nextGoal.dueDate)) : to.mGoalsNone, href: "/admin/execution" },
     { v: activeMembers, l: to.mMembers, s: n(to.mMembersSub, departments.filter((d) => !d.parentId).length), href: "/admin/people" },
     { v: week ? stateLabel(week.state, locale) : "—", l: to.mWeek, s: week ? formatDate(week.weekStart) : "", href: "/admin/execution" },
@@ -158,7 +158,7 @@ export default async function AdminPage() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         <PageHeader
           // الفاصلةُ بلغة الصفحة: «Welcome، نواف» كانت تُكتب بفاصلةٍ عربية في الإنجليزية
           title={`${to.greeting}${locale === "en" ? ", " : "، "}${firstName(session.user.name ?? "")}`}

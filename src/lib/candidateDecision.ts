@@ -123,7 +123,7 @@ export async function candidateDecidersFor(m: CandidateRef): Promise<{ to: strin
     const { currentSeniorLeadership } = await import("@/lib/governance/leadership");
     const leaderId = (await currentSeniorLeadership())?.leader?.id;
     const leader = leaderId ? await prisma.user.findFirst({ where: { id: leaderId, isActive: true, role: "executive" }, select: { email: true } }) : null;
-    if (leader) return { to: [leader.email], because: "قائدُ الإدارة العليا يحسم أعضاءها", path: "/admin/approvals" };
+    if (leader) return { to: [leader.email], because: "قائدُ الإدارة العليا يحسم أعضاءها", path: "/admin/people?view=joins" };
   }
   const holders = await prisma.seniorPosition.findMany({
     where: { status: "active", capabilities: { has: "membership_decide" } },

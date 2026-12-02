@@ -84,7 +84,7 @@ export default async function OperationsPage() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         <WorkspaceOverview
           session={session} showDepartments
           lead={

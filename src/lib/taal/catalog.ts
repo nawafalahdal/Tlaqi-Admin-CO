@@ -196,12 +196,12 @@ export const TAAL_SERVICES: TaalService[] = [
   },
   {
     id: "request-termination",
-    href: (v) => v.home,
+    href: () => "/member/profile#membership",
     can: isMember,
     title: { ar: "طلب إنهاء عضويتي", en: "Request to end my membership" },
     about: {
-      ar: "في صفحتك الرئيسية بطاقة «طلب إنهاء العضوية»: اكتب السبب، ويصل الطلب إلى قيادتك لتبتّ فيه.",
-      en: "On your home page, the “End membership” card: write the reason; it goes to your leadership for a decision.",
+      ar: "في «بياناتي» قسم «عضويتي»: بطاقة طلب إنهاء العضوية — اكتب السبب، ويصل الطلب إلى قيادتك لتبتّ فيه.",
+      en: "In “My profile”, the “My membership” section: the end-membership request — write the reason; it goes to your leadership for a decision.",
     },
     keywords: ["انهاء عضويتي", "استقالة", "انسحاب", "ترك", "leave", "resign", "quit"],
     owner: { ar: "كل عضوٍ لعضويته", en: "Each member for their own membership" },
@@ -448,12 +448,12 @@ export const TAAL_SERVICES: TaalService[] = [
   },
   {
     id: "profile",
-    href: (v) => (isMember(v) ? v.home : "/admin/profile"),
+    href: (v) => (isMember(v) ? "/member/profile" : "/admin/profile"),
     can: always,
     title: { ar: "بياناتي", en: "My profile" },
     about: {
-      ar: "بياناتك الشخصية وصورتك وبطاقة العضوية (حفظها وطباعتها بالوجهين).",
-      en: "Your personal details, photo and membership card (save it or print both sides).",
+      ar: "«بياناتي» من قائمة حسابك أسفل القائمة الجانبية: بياناتك وتعديلها، وصورتك، وبطاقة العضوية (حفظها وطباعتها بالوجهين)، وأمان الحساب.",
+      en: "“My profile” from your account menu at the bottom of the sidebar: your details and editing them, your photo, the membership card (save or print both sides) and account security.",
     },
     keywords: ["بياناتي", "معلوماتي", "ملفي", "صورتي", "بطاقتي", "بطاقة", "profile", "my info", "card", "photo"],
     owner: EVERYONE,

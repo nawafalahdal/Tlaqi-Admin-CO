@@ -52,10 +52,22 @@ export async function WorkspaceOverview({
   showDepartments = false,
   announcementsHref = "#announcements",
   lead,
+  layout = "stack",
+  needs,
+  main,
+  aside,
 }: {
   session: Session;
   /** ما يلي الترحيبَ مباشرةً، قبل الهدف — بابُ رفع التذكرة */
   lead?: ReactNode;
+  /** `stack` (الافتراضي): كما كانت لكل الأدوار. `columns`: عمودان برقعٍ تملؤها الصفحة (رئيسيةُ العضو) */
+  layout?: "stack" | "columns";
+  /** ما ينتظر إجراءَ صاحب الصفحة — فوق العمودين */
+  needs?: ReactNode;
+  /** العمودُ الرئيسي بعد الهدف */
+  main?: ReactNode;
+  /** العمودُ الجانبي قبل الاجتماعات والتقويم */
+  aside?: ReactNode;
   /** لمحةُ الأقسام لمن يرى كلَّ الأقسام */
   showDepartments?: boolean;
   announcementsHref?: string;
@@ -99,8 +111,7 @@ export async function WorkspaceOverview({
   const firstName = firstNameOf(session.user.name ?? "");
   const maxCount = Math.max(1, ...departments.map((d) => d._count.members));
 
-  return (
-    <div className="flex flex-col gap-6">
+  const header = (
       <div>
         <p className="mb-2 text-sm text-black/45">{riyadhLongDate(now, locale)}</p>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
@@ -110,8 +121,9 @@ export async function WorkspaceOverview({
         <p className="mt-2 text-sm text-black/50">{copy.desc}</p>
       </div>
 
-      {lead}
-
+  );
+  const hero = (
+    <>
       {/* ── الهدفُ القادم */}
       <section className="ws-hero">
         <div className="ws-hero__glow" aria-hidden="true" />
@@ -161,8 +173,10 @@ export async function WorkspaceOverview({
           )}
         </div>
       </section>
-
-      <div className="grid gap-6 xl:grid-cols-[1.25fr_1fr]">
+    </>
+  );
+  const announcementsCard = (
+    <>
         {/* ── الإعلانات */}
         <section className="ws-card">
           <div className="ws-card__head">
@@ -195,7 +209,10 @@ export async function WorkspaceOverview({
           )}
           <a href={announcementsHref} className="ws-link">{w.allAnnouncements}</a>
         </section>
-
+    </>
+  );
+  const meetingsCard = (
+    <>
         {/* ── الاجتماعات القادمة */}
         <section className="ws-card">
           <div className="ws-card__head">
@@ -226,9 +243,10 @@ export async function WorkspaceOverview({
           )}
           <Link href="/calendar" className="ws-link">{w.fullCalendar}</Link>
         </section>
-      </div>
-
-      <div className={`grid gap-6 ${showDepartments ? "xl:grid-cols-[1fr_1.35fr]" : ""}`}>
+    </>
+  );
+  const departmentsCard = (
+    <>
         {/* ── لمحة الأقسام */}
         {showDepartments && (
           <section className="ws-card">
@@ -257,7 +275,10 @@ export async function WorkspaceOverview({
             )}
           </section>
         )}
-
+    </>
+  );
+  const miniCalendar = (
+    <>
         {/* ── التقويم المختصر */}
         <section className="ws-card">
           <div className="ws-card__head">
@@ -292,6 +313,49 @@ export async function WorkspaceOverview({
             })}
           </div>
         </section>
+    </>
+  );
+
+  // **عمودان** (رئيسيةُ العضو): ما يعمل عليه في العمود الرئيسي، وما يُرجَع إليه في الجانبي —
+  // ويصيران عموداً واحداً حين يضيق المكان (`dash-grid` بحاوية لا بعرض الشاشة، فتُحسب القائمةُ الجانبية).
+  // والإعلاناتُ هنا لا تُعرض بطاقةً مختصرة: الصفحةُ تعرضها كاملةً في عمودها (`main`)، فلا تتكرّر.
+  if (layout === "columns") {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        {lead}
+        {needs}
+        <div className="dash-grid">
+          <div className="dash-col">
+            {hero}
+            {main}
+          </div>
+          <aside className="dash-col">
+            {aside}
+            {meetingsCard}
+            {miniCalendar}
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {header}
+
+      {lead}
+
+      {hero}
+
+      <div className="grid gap-6 xl:grid-cols-[1.25fr_1fr]">
+        {announcementsCard}
+        {meetingsCard}
+      </div>
+
+      <div className={`grid gap-6 ${showDepartments ? "xl:grid-cols-[1fr_1.35fr]" : ""}`}>
+        {departmentsCard}
+        {miniCalendar}
       </div>
     </div>
   );

@@ -183,7 +183,8 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
       tone: "warn",
       title: fmt(L.approvalRequestsAwaitYour, awaitingApprovals),
       body: L.theirOwnersCannotStart,
-      href: "/admin/approvals",
+      // الاعتماداتُ صارت تبويباً في «التذاكر» — الرابطُ إليه مباشرةً لا عبر تحويل
+      href: "/admin/tickets?view=approvals",
       cta: L.decideOnThem,
     });
   }
@@ -193,7 +194,8 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
       tone: "warn",
       title: fmt(L.ofYourRequestsWere, returnedApprovals),
       body: L.withWrittenNotesThey,
-      href: "/admin/approvals",
+      // الاعتماداتُ صارت تبويباً في «التذاكر» — الرابطُ إليه مباشرةً لا عبر تحويل
+      href: "/admin/tickets?view=approvals",
       cta: L.editThem,
     });
   }
@@ -424,7 +426,8 @@ export async function alertsForMember(opts: {
       tone: "danger",
       title: fmt(L.warningsYouHaveNot, opts.unacknowledgedWarnings),
       body: L.threeWarningsLeadTo,
-      href: "/member",
+      // التنبيهاتُ وإقرارُها في «بياناتي» — كانت في أسفل الرئيسية، فكان الرابطُ يعيد الصفحةَ نفسها
+      href: "/member/profile#warnings",
       cta: L.viewThem,
     });
   }
@@ -439,7 +442,8 @@ export async function alertsForMember(opts: {
       tone: "warn",
       title: fmt(L.missingData, missing.join(L.listSep)),
       body: L.yourCardInThe2,
-      href: "/member/welcome",
+      // كان يرسل إلى نموذج المرشّح (`/member/welcome`) وذاك يردّ المعتمَدَ إلى الرئيسية — فلا يُكمَل أبداً
+      href: "/member/profile#edit",
       cta: L.completeThem,
     });
   }

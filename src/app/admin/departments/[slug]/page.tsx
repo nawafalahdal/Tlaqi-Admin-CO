@@ -248,7 +248,7 @@ export default async function DepartmentBoardPage({
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         {/* رأسُ المساحة لقائد القسم في قسمه — لا لمن يزور القسم من فوق */}
         {isOwnDept && (
           <WorkspaceOverview

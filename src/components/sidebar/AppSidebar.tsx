@@ -80,7 +80,8 @@ export async function AppSidebar({ children }: { children: ReactNode }) {
   const avatarTone = portraitTone(portraitColorFor(session.user.role, stamp?.department)).background;
 
   const accountLinks = [
-    ...(isMember ? [] : [
+    // «بياناتي» للعضو كما للقائد — كانت قائمةُ حسابه بلا بابٍ إليها، وبياناتُه في أسفل الرئيسية
+    ...(isMember ? [{ href: "/member/profile", label: s.profile, icon: "members" }] : [
       { href: "/admin/profile", label: s.profile, icon: "members" },
       { href: "/admin/security", label: s.security, icon: "lock" },
     ]),
