@@ -313,7 +313,7 @@ async function cleanup() {
   const assistant = await assistantView(lead, null, null, { status: () => ({ state: "ready", provider: "simulated", model: null, simulated: true, reason: null }) });
   chk("ومساعدُ القسم يُفتح لها", assistant !== null);
   const mkHome = await page(lj, "/marketing");
-  chk("وصفحةُ الوكيل تعرضه", mkHome.status === 200 && mkHome.html.includes("مساعد قسم التسويق"), String(mkHome.status));
+  chk("وصفحةُ الوكيل تعرضه", mkHome.status === 200 && mkHome.html.includes("تال للتسويق"), String(mkHome.status));
 
   section("٨) صفحاتُ إدارة سير العمل التسويقي");
   for (const p of ["/marketing/campaigns", "/marketing/content", "/marketing/design", "/marketing/publishing", "/marketing/reviews", "/marketing/settings", "/marketing/archive"]) {
@@ -349,7 +349,7 @@ async function cleanup() {
   section("٧ب) متابعةُ الفريق والمهام: ما ينتظر ومن عليه الخطوة");
   const counts = await workCounts(lead);
   chk("ترى أعمالَ الفريق في صفحات العمل (المحتوى/التصميم/النشر)", counts.content >= 1, JSON.stringify(counts));
-  chk("وترى عضوَ قسمها في صفحة قسمها", (await page(lj, "/admin/departments/marketing")).html.includes(`${MARK} عضوة التسويق`));
+  chk("وترى عضوَ قسمها في صفحة قسمها", (await page(lj, "/admin/departments/marketing?tab=members")).html.includes(`${MARK} عضوة التسويق`));
 
   // ───────────────────────── ٩: العضو العادي
   section("٩) العضوُ العادي لا ينال شيئاً من أدوات القيادة");

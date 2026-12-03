@@ -50,12 +50,15 @@ import { mayIssueCertificateFor } from "@/lib/recognitionDesk";
  *  ويُرسمون كلُّهم بطاقاتٍ تفاعلية دفعةً واحدة (٢٫٤ ميغابايت عند ٣٠٠ عضو). */
 const ROSTER_PAGE = 40;
 
+const DEPT_TABS = ["overview", "members", "plan", "tickets", "announcements"] as const;
+type DeptTab = (typeof DEPT_TABS)[number];
+
 export default async function DepartmentBoardPage({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ rp?: string }>;
+  searchParams: Promise<{ rp?: string; tab?: string }>;
 }) {
   const locale = await getLocale();
   const L = getDictionary(locale).rDeptPage;
@@ -94,9 +97,181 @@ export default async function DepartmentBoardPage({
     _count: { _all: true },
   });
   const countOf = (s: string) => committeeCounts.find((g) => g.committeeStatus === s)?._count._all ?? 0;
-  // ما ينتظر القائدَ شخصياً — ومركزُ الخطط يُقرأ من لوحته كما من لوحة غيره
-  const alerts = isOwnDept ? await alertsForUser(session, await getLocale()) : [];
 
+  // ── التبويب: لوحةُ القسم أقسامٌ متتالية بطول ٥٠٠٠ بكسل صارت خمسة تبويبات، كلٌّ يُحمّل بياناته وحده
+  const sp = await searchParams;
+  const tab: DeptTab = (DEPT_TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as DeptTab) : "overview";
+  const T = t.deptTabs;
+
+  scheduleDueSweeps({
+    overdue_requests: () => sweepOverdueRequests(department.id),
+    ticket_escalation: () => sweepTicketEscalation(),
+    candidate_expiry: () => sweepExpiredCandidateAccounts(),
+  });
+
+  // أعدادُ الشارات على التبويبات — عدٌّ لا جلب
+  const [decisionsCount, openTicketsCount, openRequestsCount] = await Promise.all([
+    prisma.member.count({
+      where: { departmentId: department.id, approvalStatus: "pending_review", testStatus: { in: ["passed", "failed"] }, invite: { targetRole: "member" } },
+    }),
+    prisma.ticket.count({ where: openTicketsWhere(session) }),
+    prisma.request.count({ where: { targetDepartmentId: department.id, status: { in: ["new", "in_progress", "overdue"] } } }),
+  ]);
+
+  const theme = themeFromColor(department.colorHex);
+  const base = `/admin/departments/${department.slug}`;
+  const tabs: { id: DeptTab; label: string; badge?: number }[] = [
+    { id: "overview", label: T.overview },
+    { id: "members", label: T.members, badge: decisionsCount },
+    { id: "plan", label: T.plan },
+    { id: "tickets", label: T.tickets, badge: openTicketsCount + openRequestsCount },
+    { id: "announcements", label: T.announcements },
+  ];
+  const pill = (active: boolean) =>
+    `inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${
+      active ? "bg-[#341D2B] text-on-brand" : "bg-white text-black/70 ring-1 ring-black/10 hover:bg-black/[0.03]"
+    }`;
+  const nav = (
+    <nav aria-label={T.aria} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" data-dept-tabs>
+      {tabs.map((x) => (
+        <Link key={x.id} href={x.id === "overview" ? base : `${base}?tab=${x.id}`} aria-current={x.id === tab ? "page" : undefined} className={pill(x.id === tab)} data-tab={x.id}>
+          {x.label}
+          {!!x.badge && <span className="rounded-full bg-[#d86b2f] px-1.5 text-[11px] font-bold leading-5 text-white">{x.badge}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+
+  if (tab === "overview") {
+    // ما ينتظر القائدَ شخصياً، وملخّصُ تذاكره — والتفاصيلُ في تبويباتها
+    const [alerts, board] = await Promise.all([alertsForUser(session, locale), ticketBoardData(session)]);
+    return (
+      <div className="min-h-screen bg-page">
+        <main className="page-shell">
+          {nav}
+          <WorkspaceOverview
+            session={session}
+            announcementsHref={`/admin/departments/${department.slug}?tab=announcements`}
+            // ما ينتظر القائدَ أوّلاً — قبل الهدف والتقويم
+            needs={<AlertsPanel alerts={alerts} />}
+            lead={
+              <TicketCta
+                href="/admin/tickets/new"
+                title={t.composer.homeCtaTitle}
+                body={t.composer.homeCtaBody}
+                cta={t.composer.cta}
+              />
+            }
+          />
+          <TicketBoard data={board} theme={theme} />
+        {/* الوصولُ السريع: لجانُ القسم وتقاريرُه وبنكُ أسئلته — بطاقاتٌ متجاورة لا ثلاثةُ أقسامٍ متتالية */}
+        <div className="grid gap-4 lg:grid-cols-3">
+        {/* الهيكل واللجان: تُدار من صفحة اللجان — نائبُ القائد ومسؤولياتُ الأعضاء ولجانُ القسم */}
+        <section className="lg:col-span-1">
+          <Card className="flex h-full flex-col gap-3 p-5">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold">{t.org.board.title}</h2>
+              <p className="mt-1 text-xs leading-relaxed text-black/55">
+                {department.parentId ? t.org.board.committeeDesc : t.org.board.desc}
+              </p>
+              {!department.parentId && (
+                <p className="mt-2 flex flex-wrap gap-2 text-[11px] font-bold">
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-900">{fmt(t.org.board.activeN, countOf("approved"))}</span>
+                  {countOf("pending_review") > 0 && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">{fmt(t.org.board.pendingN, countOf("pending_review"))}</span>
+                  )}
+                  {countOf("draft") > 0 && (
+                    <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-black/70">{fmt(t.org.board.draftN, countOf("draft"))}</span>
+                  )}
+                </p>
+              )}
+            </div>
+            <Link
+              href={department.parentId ? `/committees/${department.id}` : "/committees"}
+              className="btn-brand inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-4 text-sm font-semibold"
+            >
+              {department.parentId ? t.org.board.openCommittee : t.org.board.open}
+            </Link>
+          </Card>
+        </section>
+
+        {/* تقارير قسمه — أعضاؤه هو، ولا يُقرأ منها قسمٌ آخر */}
+        <section>
+          <Card className="flex h-full flex-col justify-between gap-3 p-5">
+            <div>
+              <h2 className="text-sm font-bold">{fmt(L.reports, department.name)}</h2>
+              <p className="text-xs text-black/40">{L.aSummaryOfYour}</p>
+            </div>
+            <Link
+              href="/admin/reports"
+              className="rounded-lg px-3 py-1.5 text-xs font-semibold"
+              style={{ background: theme.surface, color: theme.onSurface }}
+            >{L.openTheReports}</Link>
+          </Card>
+        </section>
+
+        <section>
+          <Card className="flex h-full flex-col justify-between gap-3 p-5">
+            <div>
+              <h2 className="text-sm font-bold">{t.deptBoard.testTitlePrefix} {department.name}</h2>
+              <p className="text-xs text-black/40">{t.deptBoard.testHint}</p>
+            </div>
+            <Link
+              href={`/admin/departments/${slug}/test`}
+              className="rounded-lg px-3 py-1.5 text-xs font-semibold"
+              style={{ background: theme.surface, color: theme.onSurface }}
+            >
+              {t.admin.editQuestions}
+            </Link>
+          </Card>
+        </section>
+        </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (tab === "announcements") {
+    const announcements = await announcementsForSession(session, 12);
+    return (
+      <div className="min-h-screen bg-page">
+        <main className="page-shell">
+          {nav}
+        <section id="announcements" className="scroll-mt-24">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-bold sm:text-lg">{t.hub.announcementsTitle}</h2>
+            {/* القسم يخاطب أهله بنفسه: «تفاعلوا مع هذا المنشور»، «اختبار
+                المنصة اليوم». إمرارُ ذلك بالقيادة يُبطئه بلا فائدة
+                ويُشغلها بما ليس لها. */}
+            <AnnouncementComposer
+              departments={[{ id: department.id, name: department.name }]}
+              theme={theme}
+              powers={announcementPowers(session)}
+            />
+          </div>
+          <AnnouncementList
+            viewerId={session.user.id}
+            announcements={announcements.map((a) => ({
+              id: a.id,
+              title: a.title,
+              body: a.body,
+              audience: a.audience,
+              departmentName: a.department?.name ?? null,
+              authorId: a.authorId,
+              authorName: a.authorName,
+              createdAt: a.createdAt.toISOString(),
+              meetingUrl: a.meetingUrl,
+              linkUrl: a.linkUrl,
+              linkLabel: a.linkLabel,
+            }))}
+          />
+        </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (tab === "plan") {
   // ── خطةُ التنفيذ الأسبوعية لهذا القسم: الجارية والقادمة
   const { current: curPeriod, next: nextPeriod } = await currentAndNextPeriod();
   const [curPlan, nextPlan, owners, goalList, deptObjectives] = await Promise.all([
@@ -140,174 +315,10 @@ export default async function DepartmentBoardPage({
   ]);
   const canPlanHere = canPlanDepartment(session, department.id);
   const canReviewHere = canGovernPeriod(session.user.role);
-  // إعادةُ إرسال رسالة الاختبار بصلاحية إعادة فتحه نفسِها (`resendReopenedTestAction`)
-  const canResendHere =
-    session.user.role === "super_admin" ||
-    session.user.role === "executive" ||
-    (session.user.role === "department_admin" && session.user.departmentId === department.id);
-
-  scheduleDueSweeps({
-    overdue_requests: () => sweepOverdueRequests(department.id),
-    ticket_escalation: () => sweepTicketEscalation(),
-    candidate_expiry: () => sweepExpiredCandidateAccounts(),
-  });
-
-  const [
-    approvalQueue,
-    needsMeeting,
-    requests,
-    roster,
-    tickets,
-    openInvites,
-    announcements,
-    exiting,
-    board,
-  ] = await Promise.all([
-    prisma.member.findMany({
-      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
-      omit: { avatarData: true },
-      where: {
-        departmentId: department.id,
-        approvalStatus: "pending_review",
-        testStatus: "passed",
-        invite: { targetRole: "member" },
-      },
-      include: { department: true },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.member.findMany({
-      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
-      omit: { avatarData: true },
-      where: {
-        departmentId: department.id,
-        approvalStatus: "pending_review",
-        testStatus: "failed",
-        invite: { targetRole: "member" },
-      },
-      orderBy: { createdAt: "asc" },
-      take: QUEUE_TAKE,
-    }),
-    prisma.request.findMany({
-      where: { targetDepartmentId: department.id },
-      include: { linkedMember: true },
-      orderBy: { createdAt: "desc" },
-      take: QUEUE_TAKE,
-    }),
-    prisma.member.count({ where: { ...ROSTER_MEMBER_WHERE, departmentId: department.id } }).then(async (total) => {
-      const { page, pages } = pageParam((await searchParams).rp, total, ROSTER_PAGE);
-      const rows = await prisma.member.findMany({
-        // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
-        omit: { avatarData: true },
-        where: { ...ROSTER_MEMBER_WHERE, departmentId: department.id },
-        // الاسمُ ثم المعرّف: ترتيبٌ ثابت فلا يتكرّر عضوٌ بين صفحتين ولا يسقط
-        orderBy: [{ fullName: "asc" }, { id: "asc" }],
-        skip: (page - 1) * ROSTER_PAGE,
-        take: ROSTER_PAGE,
-      });
-      return { total, page, pages, rows };
-    }),
-    // قاعدة الرؤية المشتركة: تشمل ما وُجِّه إلى قائد القسم باسمه وما
-    // رفعه هو — وكلاهما كان يسقط من الاستعلام المكتوب هنا بيد
-    prisma.ticket.findMany({
-      where: openTicketsWhere(session),
-      include: TICKET_INCLUDE,
-      orderBy: { stageDueAt: "asc" },
-      // بطاقاتٌ تفاعلية: خمسون أقربُها موعداً — والسجلُّ الكاملُ في «التذاكر»
-      take: 50,
-    }),
-    prisma.member.findMany({
-      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
-      omit: { avatarData: true },
-      where: {
-        departmentId: department.id,
-        approvalStatus: { not: "approved" },
-        testStatus: "not_started",
-        isActive: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: QUEUE_TAKE,
-    }),
-    announcementsForSession(session, 6),
-    // من بدأ خروجه ولم يكتمل ختامه — ويبقى معروضاً بعد الإغلاق مرةً
-    // أخيرة ليُرى أن التجربة أُنهيت كما ينبغي لا أنها انقطعت
-    prisma.member.findMany({
-      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
-      omit: { avatarData: true },
-      where: {
-        departmentId: department.id,
-        OR: [{ stepDownAt: { not: null } }, { warningsCount: { gte: 3 } }],
-      },
-      orderBy: [{ offboardingClosedAt: "asc" }, { stepDownAt: "desc" }],
-      take: 30,
-    }),
-    ticketBoardData(session),
-  ]);
-
-  const theme = themeFromColor(department.colorHex);
-
-  return (
-    <div className="min-h-screen bg-page">
-
-      <main className="page-shell">
-        {/* رأسُ المساحة لقائد القسم في قسمه — لا لمن يزور القسم من فوق */}
-        {isOwnDept && (
-          <WorkspaceOverview
-            session={session}
-            lead={
-              <TicketCta
-                href="/admin/tickets/new"
-                title={t.composer.homeCtaTitle}
-                body={t.composer.homeCtaBody}
-                cta={t.composer.cta}
-              />
-            }
-          />
-        )}
-        <AlertsPanel alerts={alerts} />
-        <section id="announcements" className="scroll-mt-24">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-bold sm:text-lg">{t.hub.announcementsTitle}</h2>
-            {/* القسم يخاطب أهله بنفسه: «تفاعلوا مع هذا المنشور»، «اختبار
-                المنصة اليوم». إمرارُ ذلك بالقيادة يُبطئه بلا فائدة
-                ويُشغلها بما ليس لها. */}
-            <AnnouncementComposer
-              departments={[{ id: department.id, name: department.name }]}
-              theme={theme}
-              powers={announcementPowers(session)}
-            />
-          </div>
-          <AnnouncementList
-            viewerId={session.user.id}
-            announcements={announcements.map((a) => ({
-              id: a.id,
-              title: a.title,
-              body: a.body,
-              audience: a.audience,
-              departmentName: a.department?.name ?? null,
-              authorId: a.authorId,
-              authorName: a.authorName,
-              createdAt: a.createdAt.toISOString(),
-              meetingUrl: a.meetingUrl,
-              linkUrl: a.linkUrl,
-              linkLabel: a.linkLabel,
-            }))}
-          />
-        </section>
-        <section>
-          <h1 className="mb-1 text-xl font-bold">{t.deptBoard.inviteTitle}</h1>
-          <p className="mb-4 text-sm text-black/50">{t.deptBoard.inviteSubtitle}</p>
-          {isOwnDept ? (
-            <Card className="p-6">
-              <MemberInviteForm departmentId={department.id} theme={theme} />
-            </Card>
-          ) : (
-            <Card className="p-6 text-sm text-black/50">
-              {t.deptBoard.viewOnlyPrefix} {department.name} {t.deptBoard.viewOnlySuffix}
-            </Card>
-          )}
-        </section>
-
-
+    return (
+      <div className="min-h-screen bg-page">
+        <main className="page-shell">
+          {nav}
         {/* ── خطةُ التنفيذ الأسبوعية: الجاريةُ تُنفَّذ، والقادمةُ تُبنى */}
         <section className="flex flex-col gap-4">
           <Card className="p-4 sm:p-5" id="objectives">
@@ -374,34 +385,193 @@ export default async function DepartmentBoardPage({
           </Card>
         </section>
 
-        {/* الهيكل واللجان: تُدار من صفحة اللجان — نائبُ القائد ومسؤولياتُ الأعضاء ولجانُ القسم */}
+        </main>
+      </div>
+    );
+  }
+
+  if (tab === "tickets") {
+    const [requests, tickets] = await Promise.all([
+      prisma.request.findMany({
+        where: { targetDepartmentId: department.id },
+        include: { linkedMember: true },
+        orderBy: { createdAt: "desc" },
+        take: QUEUE_TAKE,
+      }),
+      // قاعدة الرؤية المشتركة: تشمل ما وُجِّه إلى قائد القسم باسمه وما رفعه هو
+      prisma.ticket.findMany({
+        where: openTicketsWhere(session),
+        include: TICKET_INCLUDE,
+        orderBy: { stageDueAt: "asc" },
+        // بطاقاتٌ تفاعلية: خمسون أقربُها موعداً — والسجلُّ الكاملُ في «التذاكر»
+        take: 50,
+      }),
+    ]);
+    return (
+      <div className="min-h-screen bg-page">
+        <main className="page-shell">
+          {nav}
         <section>
-          <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold">{t.org.board.title}</h2>
-              <p className="mt-1 text-xs leading-relaxed text-black/55">
-                {department.parentId ? t.org.board.committeeDesc : t.org.board.desc}
-              </p>
-              {!department.parentId && (
-                <p className="mt-2 flex flex-wrap gap-2 text-[11px] font-bold">
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-900">{fmt(t.org.board.activeN, countOf("approved"))}</span>
-                  {countOf("pending_review") > 0 && (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">{fmt(t.org.board.pendingN, countOf("pending_review"))}</span>
-                  )}
-                  {countOf("draft") > 0 && (
-                    <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-black/70">{fmt(t.org.board.draftN, countOf("draft"))}</span>
-                  )}
-                </p>
-              )}
+          <h2 className="mb-4 text-lg font-bold">{t.deptBoard.ticketsTitle} ({tickets.length})</h2>
+          <p className="mb-4 -mt-3 text-xs text-black/40">{t.deptBoard.ticketsHint}</p>
+          {tickets.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-black/40">{t.deptBoard.ticketsEmpty}</Card>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {tickets.map((tk) => (
+                <TicketCard
+                  key={tk.id}
+                  theme={theme}
+                  ticket={{
+                    id: tk.id,
+                    ticketNumber: tk.ticketNumber,
+                    subject: tk.subject,
+                    description: tk.description,
+                    status: tk.status,
+                    stage: tk.stage,
+                    stageDueAt: tk.stageDueAt.toISOString(),
+                    resolutionNote: tk.resolutionNote,
+                    linkUrl: tk.linkUrl,
+                    memberName: ticketAuthor(tk).name,
+                    targetDepartmentName: ticketTargetLabel(tk),
+                  }}
+                  // الحارس نفسه الذي يفرضه الخادم يُغذّي الواجهة: لا
+                  // يُعرض زرُّ ردٍّ يُرفَض عند الضغط
+                  readOnly={!canRespondToTicket(tk, session)}
+                  mine={tk.raisedByUserId === session.user.id}
+                />
+              ))}
             </div>
-            <Link
-              href={department.parentId ? `/committees/${department.id}` : "/committees"}
-              className="btn-brand inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-4 text-sm font-semibold"
-            >
-              {department.parentId ? t.org.board.openCommittee : t.org.board.open}
-            </Link>
+          )}
+        </section>
+
+        <section>
+          <h2 className="mb-4 text-lg font-bold">{t.deptBoard.requestsTitle}</h2>
+          <div className="grid gap-4 md:grid-cols-4">
+            {COLUMNS.map((col) => {
+              const items = requests.filter((r) => r.status === col.status);
+              return (
+                <div key={col.status} className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="text-sm font-bold text-black/60">{col.label}</h3>
+                    <span className="text-xs text-black/30">{items.length}</span>
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    {items.length === 0 && (
+                      <Card className="p-4 text-center text-xs text-black/30">{t.deptBoard.requestsColumnEmpty}</Card>
+                    )}
+                    {items.map((r) => (
+                      <RequestCard
+                        key={r.id}
+                        theme={theme}
+                        request={{
+                          id: r.id,
+                          type: r.type,
+                          status: r.status,
+                          note: r.note,
+                          dueDate: r.dueDate ? r.dueDate.toISOString() : null,
+                          linkedMemberName: r.linkedMember?.fullName ?? null,
+                          closedAt: r.closedAt ? r.closedAt.toISOString() : null,
+                          closedByName: r.closedByName,
+                          closeNote: r.closeNote,
+                          closedAutomatically: r.closedAutomatically,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        </main>
+      </div>
+    );
+  }
+
+  // ── tab === "members": الدعوةُ والمرشّحون والأعضاءُ والخروج
+  // إعادةُ إرسال رسالة الاختبار بصلاحية إعادة فتحه نفسِها (`resendReopenedTestAction`)
+  const canResendHere =
+    session.user.role === "super_admin" ||
+    session.user.role === "executive" ||
+    (session.user.role === "department_admin" && session.user.departmentId === department.id);
+  const [approvalQueue, needsMeeting, roster, openInvites, exiting] = await Promise.all([
+    prisma.member.findMany({
+      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
+      omit: { avatarData: true },
+      where: {
+        departmentId: department.id,
+        approvalStatus: "pending_review",
+        testStatus: "passed",
+        invite: { targetRole: "member" },
+      },
+      include: { department: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.member.findMany({
+      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
+      omit: { avatarData: true },
+      where: {
+        departmentId: department.id,
+        approvalStatus: "pending_review",
+        testStatus: "failed",
+        invite: { targetRole: "member" },
+      },
+      orderBy: { createdAt: "asc" },
+      take: QUEUE_TAKE,
+    }),
+    prisma.member.count({ where: { ...ROSTER_MEMBER_WHERE, departmentId: department.id } }).then(async (total) => {
+      const { page, pages } = pageParam(sp.rp, total, ROSTER_PAGE);
+      const rows = await prisma.member.findMany({
+        // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
+        omit: { avatarData: true },
+        where: { ...ROSTER_MEMBER_WHERE, departmentId: department.id },
+        // الاسمُ ثم المعرّف: ترتيبٌ ثابت فلا يتكرّر عضوٌ بين صفحتين ولا يسقط
+        orderBy: [{ fullName: "asc" }, { id: "asc" }],
+        skip: (page - 1) * ROSTER_PAGE,
+        take: ROSTER_PAGE,
+      });
+      return { total, page, pages, rows };
+    }),
+    prisma.member.findMany({
+      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
+      omit: { avatarData: true },
+      where: {
+        departmentId: department.id,
+        approvalStatus: { not: "approved" },
+        testStatus: "not_started",
+        isActive: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: QUEUE_TAKE,
+    }),
+    // من بدأ خروجه ولم يكتمل ختامه — ويبقى معروضاً بعد الإغلاق مرةً
+    // أخيرة ليُرى أن التجربة أُنهيت كما ينبغي لا أنها انقطعت
+    prisma.member.findMany({
+      // الصورةُ تُطلب من مسارها المخزَّن — لا تُحمَّل مع كل صفّ
+      omit: { avatarData: true },
+      where: {
+        departmentId: department.id,
+        OR: [{ stepDownAt: { not: null } }, { warningsCount: { gte: 3 } }],
+      },
+      orderBy: [{ offboardingClosedAt: "asc" }, { stepDownAt: "desc" }],
+      take: 30,
+    }),
+  ]);
+
+  return (
+    <div className="min-h-screen bg-page">
+      <main className="page-shell">
+        {nav}
+        <section>
+          <h1 className="mb-1 text-xl font-bold">{t.deptBoard.inviteTitle}</h1>
+          <p className="mb-4 text-sm text-black/50">{t.deptBoard.inviteSubtitle}</p>
+          <Card className="p-6">
+            <MemberInviteForm departmentId={department.id} theme={theme} />
           </Card>
         </section>
+
 
         <section>
           <h2 className="mb-1 text-lg font-bold">
@@ -495,7 +665,7 @@ export default async function DepartmentBoardPage({
           />
           {roster.pages > 1 && (
             <div className="mt-4">
-              <Pager page={roster.page} pages={roster.pages} href={(n) => `/admin/departments/${department.slug}?rp=${n}#roster`} labels={t.common} />
+              <Pager page={roster.page} pages={roster.pages} href={(n) => `/admin/departments/${department.slug}?tab=members&rp=${n}#roster`} labels={t.common} />
             </div>
           )}
         </section>
@@ -535,112 +705,6 @@ export default async function DepartmentBoardPage({
           )}
         </section>
 
-        <TicketBoard data={board} theme={theme} />
-
-        <section>
-          <h2 className="mb-4 text-lg font-bold">{t.deptBoard.ticketsTitle} ({tickets.length})</h2>
-          <p className="mb-4 -mt-3 text-xs text-black/40">{t.deptBoard.ticketsHint}</p>
-          {tickets.length === 0 ? (
-            <Card className="p-8 text-center text-sm text-black/40">{t.deptBoard.ticketsEmpty}</Card>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {tickets.map((tk) => (
-                <TicketCard
-                  key={tk.id}
-                  theme={theme}
-                  ticket={{
-                    id: tk.id,
-                    ticketNumber: tk.ticketNumber,
-                    subject: tk.subject,
-                    description: tk.description,
-                    status: tk.status,
-                    stage: tk.stage,
-                    stageDueAt: tk.stageDueAt.toISOString(),
-                    resolutionNote: tk.resolutionNote,
-                    linkUrl: tk.linkUrl,
-                    memberName: ticketAuthor(tk).name,
-                    targetDepartmentName: ticketTargetLabel(tk),
-                  }}
-                  // الحارس نفسه الذي يفرضه الخادم يُغذّي الواجهة: لا
-                  // يُعرض زرُّ ردٍّ يُرفَض عند الضغط
-                  readOnly={!canRespondToTicket(tk, session)}
-                  mine={tk.raisedByUserId === session.user.id}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section>
-          <h2 className="mb-4 text-lg font-bold">{t.deptBoard.requestsTitle}</h2>
-          <div className="grid gap-4 md:grid-cols-4">
-            {COLUMNS.map((col) => {
-              const items = requests.filter((r) => r.status === col.status);
-              return (
-                <div key={col.status} className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between px-1">
-                    <h3 className="text-sm font-bold text-black/60">{col.label}</h3>
-                    <span className="text-xs text-black/30">{items.length}</span>
-                  </div>
-                  <div className="flex flex-col gap-3">
-                    {items.length === 0 && (
-                      <Card className="p-4 text-center text-xs text-black/30">{t.deptBoard.requestsColumnEmpty}</Card>
-                    )}
-                    {items.map((r) => (
-                      <RequestCard
-                        key={r.id}
-                        theme={theme}
-                        request={{
-                          id: r.id,
-                          type: r.type,
-                          status: r.status,
-                          note: r.note,
-                          dueDate: r.dueDate ? r.dueDate.toISOString() : null,
-                          linkedMemberName: r.linkedMember?.fullName ?? null,
-                          closedAt: r.closedAt ? r.closedAt.toISOString() : null,
-                          closedByName: r.closedByName,
-                          closeNote: r.closeNote,
-                          closedAutomatically: r.closedAutomatically,
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* تقارير قسمه — أعضاؤه هو، ولا يُقرأ منها قسمٌ آخر */}
-        <section>
-          <Card className="p-5 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold">{fmt(L.reports, department.name)}</h2>
-              <p className="text-xs text-black/40">{L.aSummaryOfYour}</p>
-            </div>
-            <Link
-              href="/admin/reports"
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold"
-              style={{ background: theme.surface, color: theme.onSurface }}
-            >{L.openTheReports}</Link>
-          </Card>
-        </section>
-
-        <section>
-          <Card className="p-5 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold">{t.deptBoard.testTitlePrefix} {department.name}</h2>
-              <p className="text-xs text-black/40">{t.deptBoard.testHint}</p>
-            </div>
-            <Link
-              href={`/admin/departments/${slug}/test`}
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold"
-              style={{ background: theme.surface, color: theme.onSurface }}
-            >
-              {t.admin.editQuestions}
-            </Link>
-          </Card>
-        </section>
       </main>
     </div>
   );

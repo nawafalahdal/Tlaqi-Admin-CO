@@ -260,10 +260,34 @@ export const TAAL_SERVICES: TaalService[] = [
     can: (v) => role(v) === "department_admin" && !!v.nav.departmentSlug,
     title: { ar: "لوحة قسمي", en: "My department" },
     about: {
-      ar: "لوحة قسمك: خطة هذا الأسبوع والقادم، واعتماد مرشّحي قسمك، وأعضاؤه النشطون، ولجانه، وتذاكره وطلباته.",
-      en: "Your department board: this and next week’s plan, approving your candidates, active members, committees, tickets and requests.",
+      ar: "لوحة قسمك في تبويبات: «نظرة عامة» لما ينتظرك وملخص التذاكر، ثم «الأعضاء والمرشحون» و«الخطة والأهداف» و«التذاكر والطلبات» و«الإعلانات».",
+      en: "Your department board, in tabs: “Overview” for what awaits you and a ticket summary, then “Members & candidates”, “Plan & objectives”, “Tickets & requests” and “Announcements”.",
     },
-    keywords: ["قسمي", "اعضاء قسمي", "مهام القسم", "my department", "department tasks"],
+    keywords: ["قسمي", "لوحة القسم", "my department", "department board"],
+    owner: { ar: "قائد القسم", en: "The department lead" },
+  },
+  {
+    id: "dept-members",
+    href: (v) => `/admin/departments/${v.nav.departmentSlug}?tab=members`,
+    can: (v) => role(v) === "department_admin" && !!v.nav.departmentSlug,
+    title: { ar: "أعضاء قسمي ومرشحوه", en: "My department’s members and candidates" },
+    about: {
+      ar: "لوحة قسمك ← «الأعضاء والمرشحون»: دعوة عضو جديد، والدعوات المفتوحة، واعتماد من اجتاز الاختبار، والأعضاء النشطون، ومن بدأ خروجه.",
+      en: "Your department board → “Members & candidates”: invite a new member, open invitations, approve those who passed, active members, and those leaving.",
+    },
+    keywords: ["اعضاء قسمي", "دعوة عضو", "مرشح", "اعتماد مرشح", "خروج عضو", "my members", "invite member", "candidates"],
+    owner: { ar: "قائد القسم", en: "The department lead" },
+  },
+  {
+    id: "dept-plan",
+    href: (v) => `/admin/departments/${v.nav.departmentSlug}?tab=plan`,
+    can: (v) => role(v) === "department_admin" && !!v.nav.departmentSlug,
+    title: { ar: "خطة قسمي وأهدافه", en: "My department’s plan and objectives" },
+    about: {
+      ar: "لوحة قسمك ← «الخطة والأهداف»: أهداف القسم، وخطة هذا الأسبوع والقادم ومهامها ومن يُكلَّف بها.",
+      en: "Your department board → “Plan & objectives”: department objectives, and this and next week’s plan, its tasks and owners.",
+    },
+    keywords: ["خطة القسم", "خطة الاسبوع", "اهداف القسم", "مهام القسم", "department plan", "week plan", "objectives", "department tasks"],
     owner: { ar: "قائد القسم", en: "The department lead" },
   },
   {

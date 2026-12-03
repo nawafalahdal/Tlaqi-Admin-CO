@@ -218,7 +218,7 @@ async function cleanup() {
   chk("ولا يظهر لعضوٍ من قسمٍ آخر", calO.status === 200 && !calO.html.includes("اجتماع التخطيط"));
   const chart = await page(jM, "/structure");
   chk("الهيكل: اللجنةُ بقائدها العضو داخل قسمها", chart.status === 200 && chart.html.includes(`${MARK} lead`) && chart.html.includes(`${MARK} لجنة الفعاليات`));
-  chk("والنائبُ موسومٌ في قسمه", chart.html.includes(`نائب قائد ${MARK} قسم a`));
+  chk("والنائبُ موسومٌ في قسمه", chart.html.includes(`نائب قائد قسم ${MARK} قسم a`));
 
   // ── النائب (بلا تفويض إدارة اللجان)
   const jD = await signIn(m3.email);

@@ -317,7 +317,8 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
       tone: "warn",
       title: fmt(L.carriedOverCommitmentsLack, carryNeedsPlan),
       body: L.yourDepartmentSPlan,
-      href: "/admin",
+      // خطةُ القسم صارت تبويباً في لوحته — الرابطُ إليه مباشرةً
+      href: session.user.departmentSlug ? `/admin/departments/${session.user.departmentSlug}?tab=plan` : "/admin",
       cta: L.confirmThem,
     });
   }

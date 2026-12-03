@@ -15,6 +15,8 @@ import { getLocale, getDictionary } from "@/i18n/server";
  *
  *  والاطّلاعُ نفسُه يُسجَّل في سجلّ التدقيق — مرّةً في الساعة لكل مطّلع، فلا يغرق السجلّ بكل تحديثٍ للصفحة. */
 const VIEW_LOG_EVERY_MS = 60 * 60_000;
+/** بدايةُ نافذة «مرّةً في الساعة» — تُحسب عند الطلب على الخادم (مكوّنٌ غير متزامن يُصيَّر مرّةً لكل طلب) */
+const viewLogSince = () => new Date(Date.now() - VIEW_LOG_EVERY_MS);
 const DECISIONS_TAKE = 50;
 const PENDING_TAKE = 200;
 
@@ -26,7 +28,7 @@ function testState(m: { testStatus: string; firstLoginAt: Date | null }): string
 
 export async function CandidateResults({ session }: { session: Session }) {
   const dict = getDictionary(await getLocale());
-  const since = new Date(Date.now() - VIEW_LOG_EVERY_MS);
+  const since = viewLogSince();
   const [pending, decided, approvers] = await Promise.all([
     prisma.member.findMany({
       where: { approvalStatus: "pending_review", isActive: true, terminatedAt: null },

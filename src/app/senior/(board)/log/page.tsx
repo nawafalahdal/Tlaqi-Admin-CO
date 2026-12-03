@@ -15,7 +15,8 @@ import { syncGovernanceNowAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
-const PAGE = 50;
+// خمسةٌ وعشرون حدثاً في الصفحة — وتفاصيلُ كلٍّ (قبل/بعد/السبب) تُفتح عند الطلب، فلا يطول السجلُّ عشرةَ آلاف بكسل على الجوال
+const PAGE = 25;
 const SCOPE_LABEL: Record<string, string> = {
   committee: "لجنة",
   department: "قسم / قيادة",
@@ -208,9 +209,16 @@ export default async function GovernanceLogPage({
                         </>
                       )}
                     </p>
-                    {pairs(e.before) && <p className="break-words text-xs text-black/55">قبل: {pairs(e.before)}</p>}
-                    {pairs(e.after) && <p className="break-words text-xs text-black/70">بعد: {pairs(e.after)}</p>}
-                    {e.note && <p className="text-xs text-black/60">السبب: {e.note}</p>}
+                    {(pairs(e.before) || pairs(e.after) || e.note) && (
+                      <details className="group">
+                        <summary className="cursor-pointer select-none text-xs font-semibold text-black/55 hover:text-black/80">التفاصيل</summary>
+                        <div className="mt-1.5 flex flex-col gap-1">
+                          {pairs(e.before) && <p className="break-words text-xs text-black/55">قبل: {pairs(e.before)}</p>}
+                          {pairs(e.after) && <p className="break-words text-xs text-black/70">بعد: {pairs(e.after)}</p>}
+                          {e.note && <p className="text-xs text-black/60">السبب: {e.note}</p>}
+                        </div>
+                      </details>
+                    )}
                   </Card>
                 </li>
               );

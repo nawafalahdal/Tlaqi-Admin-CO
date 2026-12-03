@@ -116,7 +116,7 @@ export async function candidateDecidersFor(m: CandidateRef): Promise<{ to: strin
     return {
       to: [...new Set(leads.map((l) => l.email))],
       because: "قائدُ القسم يحسم أعضاءه",
-      path: leads[0]?.department?.slug ? `/admin/departments/${leads[0].department.slug}` : "/admin",
+      path: leads[0]?.department?.slug ? `/admin/departments/${leads[0].department.slug}?tab=members` : "/admin",
     };
   }
   if (authority === "senior_leader") {

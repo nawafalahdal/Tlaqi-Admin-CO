@@ -794,6 +794,8 @@ body:has(.improve-fab) main { padding-block-end: 6rem; }
 .ws-day {
   display: inline-flex; align-items: center; justify-content: center;
   aspect-ratio: 1; min-height: 2rem; border-radius: 999px; text-decoration: none; color: var(--ink);
+  /* بلا سقف يتمدّد اليومُ بعرض خليّته: التقويمُ بعرض الصفحة صار دوائرَ بمئة وخمسين بكسل وطولُه تسعمئة */
+  width: 100%; max-width: 2.75rem; justify-self: center;
 }
 .ws-day[data-out="true"] { color: var(--ink-muted); opacity: 0.5; }
 .ws-day:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); }

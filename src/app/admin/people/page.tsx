@@ -34,7 +34,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   if (!views.length && !ownDept) redirect("/admin");
   const sp = await searchParams;
   const view: View | null = views.includes(sp.view as View) ? (sp.view as View) : views[0] ?? null;
-  if (!view && ownDept) redirect(`/admin/departments/${ownDept.slug}`);
+  if (!view && ownDept) redirect(`/admin/departments/${ownDept.slug}?tab=members`);
 
   const pill = (active: boolean) =>
     `inline-flex min-h-10 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition ${
@@ -48,7 +48,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
         {/* لا عنوانَ فوق التبويبات: لكل تبويبٍ عنوانُه، فلا يتكرّر «الأعضاء» ووصفُه فوق «الدعوات» ووصفِها */}
         <nav aria-label={L.title} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
           {ownDept && (
-            <Link href={`/admin/departments/${ownDept.slug}`} className={pill(false)}>
+            <Link href={`/admin/departments/${ownDept.slug}?tab=members`} className={pill(false)}>
               {L.myDept}
             </Link>
           )}

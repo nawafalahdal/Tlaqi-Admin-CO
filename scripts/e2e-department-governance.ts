@@ -119,13 +119,14 @@ async function cleanup() {
     }));
   const s = await deleteDepartment({ departmentId: senior.id, confirmName: senior.name, actorRole: "super_admin", actorName: "المؤسس" });
   chk("الإدارة العليا لا تُحذف", !s.ok && /الإدارة العليا/.test((s as { reason: string }).reason));
+  // قرارُ المؤسس (DP-1): «لا يُحذف قسمٌ فيه أحدٌ غيرُ قائده» — فالقائدُ وحده لا يمنع، والعضوُ يمنع
   const busy = await prisma.department.findFirst({
-    where: { parentId: null, admins: { some: {} } },
+    where: { parentId: null, leadershipOnly: false, members: { some: {} } },
     select: { id: true, name: true },
   });
   if (busy) {
     const b = await deleteDepartment({ departmentId: busy.id, confirmName: busy.name, actorRole: "super_admin", actorName: "المؤسس" });
-    chk(`قسمٌ فيه قائد لا يُحذف (${busy.name})`, !b.ok);
+    chk(`قسمٌ فيه أعضاء لا يُحذف (${busy.name})`, !b.ok);
   }
   chk("واللجنةُ وحدها تمنع الحذف", deleteBlockers({ admins: 0, members: 0, invites: 0, tickets: 0, requests: 0, signatures: 0, committees: 1 }).length === 1);
   const emptyByExec = await deleteDepartment({ departmentId: direct.id, confirmName: direct.name, actorRole: "executive", actorName: "التنفيذي" });

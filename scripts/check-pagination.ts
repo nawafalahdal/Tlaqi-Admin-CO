@@ -57,12 +57,12 @@ const names = (html: string) => new Set([...html.matchAll(/perf-org عضو (\d+)
   chk("البحثُ على السجلّ كلّه لا على الصفحة", names(q).has("29") && names(q).has("299") && !q.includes("صفحة 1 من"));
 
   const lead = await signIn("lead@perf-org.test");
-  const d1 = await (await fetch(`${BASE}/admin/departments/perf-org-dept`, { headers: { cookie: lead } })).text();
+  const d1 = await (await fetch(`${BASE}/admin/departments/perf-org-dept?tab=members`, { headers: { cookie: lead } })).text();
   chk("قائمةُ القسم: العنوانُ يَعدّ الأعضاء كلّهم (300) لا المقصوص", /\(300\)/.test(plain(d1)));
   chk("وتُقسَّم: «صفحة 1 من 8» بأربعين", d1.includes("صفحة 1 من 8"));
   const dpages: Set<string>[] = [];
   for (let i = 1; i <= 8; i++) {
-    const h = await (await fetch(`${BASE}/admin/departments/perf-org-dept?rp=${i}`, { headers: { cookie: lead } })).text();
+    const h = await (await fetch(`${BASE}/admin/departments/perf-org-dept?tab=members&rp=${i}`, { headers: { cookie: lead } })).text();
     const sec = h.slice(h.indexOf('id="roster"'), h.indexOf("</section>", h.indexOf('id="roster"')));
     dpages.push(names(sec));
   }

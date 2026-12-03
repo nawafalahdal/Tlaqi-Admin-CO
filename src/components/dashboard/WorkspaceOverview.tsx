@@ -346,17 +346,29 @@ export async function WorkspaceOverview({
 
       {lead}
 
+      {needs}
+
       {hero}
 
-      <div className="grid gap-6 xl:grid-cols-[1.25fr_1fr]">
-        {announcementsCard}
-        {meetingsCard}
-      </div>
-
-      <div className={`grid gap-6 ${showDepartments ? "xl:grid-cols-[1fr_1.35fr]" : ""}`}>
-        {departmentsCard}
-        {miniCalendar}
-      </div>
+      {showDepartments ? (
+        <>
+          <div className="grid gap-6 xl:grid-cols-[1.25fr_1fr]">
+            {announcementsCard}
+            {meetingsCard}
+          </div>
+          <div className="grid gap-6 xl:grid-cols-[1fr_1.35fr]">
+            {departmentsCard}
+            {miniCalendar}
+          </div>
+        </>
+      ) : (
+        // بلا بطاقة أقسام: الثلاثُ في صفٍّ واحد على الشاشة العريضة — لا تقويمَ وحده بعرض الصفحة
+        <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+          {announcementsCard}
+          {meetingsCard}
+          {miniCalendar}
+        </div>
+      )}
     </div>
   );
 }

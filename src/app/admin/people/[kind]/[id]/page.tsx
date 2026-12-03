@@ -84,7 +84,7 @@ export default async function PersonPage({
   const top = role === "super_admin" || role === "executive";
   const isFounder = role === "super_admin";
   if (!top && role !== "department_admin") redirect("/admin");
-  const leadHome = session.user.departmentSlug ? `/admin/departments/${session.user.departmentSlug}` : "/admin";
+  const leadHome = session.user.departmentSlug ? `/admin/departments/${session.user.departmentSlug}?tab=members#roster` : "/admin";
 
   const user =
     kind === "user"

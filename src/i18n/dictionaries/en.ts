@@ -739,6 +739,14 @@ raiseRequestHint: "Address it to a department, an administrative account, or a s
     viewGoals: "View goals",
     another: "Create another",
   },
+  deptTabs: {
+    aria: "Department board sections",
+    overview: "Overview",
+    members: "Members & candidates",
+    plan: "Plan & objectives",
+    tickets: "Tickets & requests",
+    announcements: "Announcements",
+  },
   memberProfile: {
     title: "My profile",
     subtitle: "Your details, card and account security — in one place.",
@@ -1769,7 +1777,7 @@ raiseRequestHint: "Address it to a department, an administrative account, or a s
     load: "Load {total} of {cap} capacity — {new} new and {carried} carried over",
     capacity: "Department capacity this week",
     setCapacity: "Set",
-    createPlan: "Create this week's plan",
+    createPlan: "Create the plan",
     carried: "Carried-over commitments ({n}) — confirm their reasons and corrective plans before approval",
     fresh: "New commitments ({n})",
     freshEmpty: "No new commitments yet.",
