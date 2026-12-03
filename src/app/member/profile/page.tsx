@@ -25,6 +25,7 @@ import { TerminationRequestCard } from "@/components/TerminationRequestCard";
 import { GovernanceCharter } from "@/components/GovernanceCharter";
 import { ProfileForm } from "../welcome/ProfileForm";
 import { WarningCard } from "../WarningCard";
+import { DigitalCardEntry } from "@/components/digitalCard/DigitalCardEntry";
 
 export const dynamic = "force-dynamic";
 
@@ -138,6 +139,7 @@ export default async function MemberProfilePage() {
               />
             </section>
             <AvatarUpload current={avatarUrl("member", member.id, member.avatarVersion)} theme={theme} opaque={opaque === false} />
+            <DigitalCardEntry title={t.digitalCard.openSettings} hint={t.digitalCard.openSettingsHint} />
           </div>
 
           <div className="dash-col">

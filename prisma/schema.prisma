@@ -474,6 +474,8 @@ model User {
   seniorLeaderOf       Department[]     @relation("SeniorLeader")
   seniorPositions      SeniorPosition[] @relation("SeniorPositionUser")
   assessmentAssignments AssessmentAssignment[]
+  /// بطاقتُه الرقمية (NFC) — تُحذف معه عند الحذف النهائي
+  digitalCard        DigitalCard?
 }
 
 /// دعوة مقفلة بالاسم والإيميل — لا تسجيل عام. targetRole يحدد المسار:
@@ -670,6 +672,8 @@ model Member {
   @@index([appreciationSentAt])
   assessmentAssignments AssessmentAssignment[]
   committeeLeadWarnings CommitteeLeadWarning[]
+  /// بطاقتُه الرقمية (NFC) — تُحذف معه عند الحذف النهائي
+  digitalCard     DigitalCard?
 }
 
 /// **سجلُّ الشهادات الصادرة** — لكل شهادةٍ رقمُها وصورتُها كما طُبعت.
@@ -3362,3 +3366,33 @@ model GovernanceSyncRun {
   @@index([startedAt])
 }
 
+
+/// **البطاقةُ الرقمية الذكية (NFC)** — صفحةٌ عامة بمعرّفٍ عشوائي يختار صاحبُها ما يظهر فيها.
+///
+/// - لصاحبٍ واحد: عضوٍ (`memberId`) أو حسابٍ قيادي (`userId`)، وتُحذف بحذفه نهائياً (Cascade).
+/// - `publicId` عشوائيٌّ لا يُشتقّ من الاسم ولا المعرّف؛ ثابتٌ حتى يُعيد صاحبُه توليده (فيبطل الرابطُ القديم).
+/// - **لا تُخزَّن رسائلُ الزوّار**: نموذجُ التواصل يُحوِّل إلى واتساب صاحب البطاقة مباشرةً، والرقمُ لا يُكتب في الصفحة.
+/// - مطفأةٌ حتى يُفعّلها صاحبُها، والصفحةُ لا تُفهرَس.
+model DigitalCard {
+  id             String   @id @default(cuid())
+  publicId       String   @unique
+  memberId       String?  @unique
+  member         Member?  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  userId         String?  @unique
+  user           User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled        Boolean  @default(false)
+  bioAr          String?
+  bioEn          String?
+  linkedinUrl    String?
+  /// رقمُ واتساب بصيغةٍ دولية أرقاماً فقط (9665XXXXXXXX) — لا يُعرض في الصفحة أبداً
+  whatsapp       String?
+  showPhoto      Boolean  @default(true)
+  showTitle      Boolean  @default(true)
+  showDepartment Boolean  @default(true)
+  showEmail      Boolean  @default(false)
+  showLinkedin   Boolean  @default(true)
+  /// موافقةُ صاحب البطاقة الصريحة على استقبال رسائل الزوّار عبر واتساب
+  allowMessages  Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}

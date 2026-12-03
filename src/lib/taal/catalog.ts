@@ -471,6 +471,18 @@ export const TAAL_SERVICES: TaalService[] = [
     owner: { ar: "فريق التسويق", en: "The marketing team" },
   },
   {
+    id: "digital-card",
+    href: at("/card/digital"),
+    can: () => true,
+    title: { ar: "بطاقتي الرقمية (NFC)", en: "My digital card (NFC)" },
+    about: {
+      ar: "«بياناتي» ← «إعداد بطاقتي الرقمية»: فعّل صفحتك العامة واختر ما يظهر فيها (الصورة، المسمّى، القسم، البريد، LinkedIn)، ثم انسخ الرابط أو نزّل رمز QR أو اكتبه على وسم NFC. ويمكنك قبول رسائل الزوّار عبر واتساب دون أن يظهر رقمك.",
+      en: "“My profile” → “Set up my digital card”: enable your public page and choose what it shows (photo, title, department, email, LinkedIn), then copy the link, download the QR code or write it to an NFC tag. You can accept visitors’ messages on WhatsApp without showing your number.",
+    },
+    keywords: ["بطاقة رقمية", "بطاقة ذكية", "nfc", "qr", "باركود", "بطاقة اعمال", "واتساب", "digital card", "business card", "nfc card"],
+    owner: { ar: "كل عضو معتمد وكل قائد لبطاقته", en: "Every approved member and leader, for their own card" },
+  },
+  {
     id: "profile",
     href: (v) => (isMember(v) ? "/member/profile" : "/admin/profile"),
     can: always,

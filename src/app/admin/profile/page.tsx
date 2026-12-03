@@ -20,6 +20,7 @@ import { portraitColorFor } from "@/lib/portraitTone";
 import { SecurityGuidance } from "@/components/SecurityGuidance";
 import { GovernanceCharter } from "@/components/GovernanceCharter";
 import { MyMembershipCard, MY_CARD_READY } from "@/components/MyMembershipCard";
+import { DigitalCardEntry } from "@/components/digitalCard/DigitalCardEntry";
 import { shareCardUrl } from "@/lib/bannerToken";
 import { businessCardVersion } from "@/lib/businessCardData";
 import { employeeIdLabel } from "@/lib/employeeId";
@@ -194,6 +195,8 @@ export default async function AdminProfilePage() {
             printSheet: t.member.myCardPrintSheet,
           }}
         />
+
+        <DigitalCardEntry title={t.digitalCard.openSettings} hint={t.digitalCard.openSettingsHint} />
 
         <Card className="p-5 sm:p-6" id="edit">
           <h2 className="text-base font-bold">{tp.formTitle}</h2>
