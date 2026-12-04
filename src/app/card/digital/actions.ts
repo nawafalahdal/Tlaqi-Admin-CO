@@ -67,6 +67,7 @@ export async function saveDigitalCardAction(_prev: State, form: FormData): Promi
       showDepartment: flag("showDepartment"),
       showEmail: flag("showEmail"),
       showLinkedin: flag("showLinkedin"),
+      showPhone: flag("showPhone"),
       allowMessages,
     },
   });

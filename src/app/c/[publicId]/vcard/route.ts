@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
-import { publicCardView, vcardFor } from "@/lib/digitalCard";
+import { contactExtrasFor, publicCardView, vcardFor } from "@/lib/digitalCard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** «حفظ جهة الاتصال» — vCard بما اختار صاحبُ البطاقة إظهارَه فقط (لا جوالَ ولا واتساب) */
+/** «حفظ جهة الاتصال» — vCard بما اختار صاحبُ البطاقة إظهارَه، ورقمُه وصورتُه إن اختار إضافتهما */
 export async function GET(_request: Request, { params }: { params: Promise<{ publicId: string }> }) {
   const { publicId } = await params;
   const view = await publicCardView(publicId);
   if (!view) return new NextResponse(null, { status: 404 });
-  return new NextResponse(vcardFor(view), {
+  return new NextResponse(vcardFor(view, await contactExtrasFor(view)), {
     status: 200,
     headers: {
       "Content-Type": "text/vcard; charset=utf-8",

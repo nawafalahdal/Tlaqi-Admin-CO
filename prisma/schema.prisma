@@ -3371,7 +3371,8 @@ model GovernanceSyncRun {
 ///
 /// - لصاحبٍ واحد: عضوٍ (`memberId`) أو حسابٍ قيادي (`userId`)، وتُحذف بحذفه نهائياً (Cascade).
 /// - `publicId` عشوائيٌّ لا يُشتقّ من الاسم ولا المعرّف؛ ثابتٌ حتى يُعيد صاحبُه توليده (فيبطل الرابطُ القديم).
-/// - **لا تُخزَّن رسائلُ الزوّار**: نموذجُ التواصل يُحوِّل إلى واتساب صاحب البطاقة مباشرةً، والرقمُ لا يُكتب في الصفحة.
+/// - **لا تُخزَّن رسائلُ الزوّار**: نموذجُ التواصل يُحوِّل إلى واتساب صاحب البطاقة مباشرةً، والرقمُ لا يُكتب في الصفحة
+///   (ويُضاف إلى ملفّ «حفظ جهة الاتصال» إن اختار صاحبُها `showPhone`).
 /// - مطفأةٌ حتى يُفعّلها صاحبُها، والصفحةُ لا تُفهرَس.
 model DigitalCard {
   id             String   @id @default(cuid())
@@ -3391,6 +3392,8 @@ model DigitalCard {
   showDepartment Boolean  @default(true)
   showEmail      Boolean  @default(false)
   showLinkedin   Boolean  @default(true)
+  /// رقمُ الجوال في «حفظ جهة الاتصال» (vCard) — لا في الصفحة نفسها
+  showPhone      Boolean  @default(true)
   /// موافقةُ صاحب البطاقة الصريحة على استقبال رسائل الزوّار عبر واتساب
   allowMessages  Boolean  @default(false)
   createdAt      DateTime @default(now())

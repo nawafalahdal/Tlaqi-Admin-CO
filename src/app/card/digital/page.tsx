@@ -56,6 +56,7 @@ export default async function DigitalCardSettingsPage() {
                   showDepartment: card.showDepartment,
                   showEmail: card.showEmail,
                   showLinkedin: card.showLinkedin,
+                  showPhone: card.showPhone,
                   allowMessages: card.allowMessages,
                 }}
               />

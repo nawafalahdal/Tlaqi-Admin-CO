@@ -20,6 +20,7 @@ export type CardSettingsDefaults = {
   showDepartment: boolean;
   showEmail: boolean;
   showLinkedin: boolean;
+  showPhone: boolean;
   allowMessages: boolean;
 };
 
@@ -79,6 +80,7 @@ export function CardSettingsForm({ defaults }: { defaults: CardSettingsDefaults 
         <Toggle name="showDepartment" label={t.showDepartment} def={defaults.showDepartment} />
         <Toggle name="showEmail" label={t.showEmail} def={defaults.showEmail} />
         <Toggle name="showLinkedin" label={t.showLinkedin} def={defaults.showLinkedin} />
+        <Toggle name="showPhone" label={t.showPhone} hint={t.showPhoneHint} def={defaults.showPhone} />
       </fieldset>
 
       <div className="rounded-2xl bg-emerald-50 p-3">

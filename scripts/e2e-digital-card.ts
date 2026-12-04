@@ -1,7 +1,7 @@
 /** «البطاقةُ الرقمية الذكية (NFC)» — الأحكامُ التي لو انكسرت لانكشف ما لم يختر صاحبُها إظهارَه.
  *
  *  ١) المعرّفُ العام عشوائيٌّ بصيغته، فريد، ولا يُشتقّ من الاسم.
- *  ٢) رقمُ واتساب والجوال لا يخرجان من الخادم إلى الصفحة أبداً — ولا في vCard.
+ *  ٢) رقمُ واتساب والجوال لا يخرجان من الخادم إلى الصفحة أبداً؛ ويدخلان vCard («حفظ جهة الاتصال») باختيار صاحبها وحده.
  *  ٣) مطفأةٌ، أو صاحبُها موقوفٌ/منتهٍ/غيرُ معتمد ⇒ لا تُعرض (٤٠٤).
  *  ٤) ما يظهر هو ما اختاره صاحبُها وحده (البريدُ مخفيٌّ افتراضاً).
  *  ٥) الرسالة: بلا موافقة صاحبها أو بلا رقم ⇒ لا تحويل؛ ومعها ⇒ `wa.me` برسالةٍ جاهزة، ولا يُخزَّن شيء.
@@ -20,6 +20,7 @@ import {
   ownerPreviewView,
   whatsappRedirectFor,
   vcardFor,
+  contactExtrasFor,
   ownerEligible,
 } from "../src/lib/digitalCard";
 
@@ -50,6 +51,7 @@ async function main() {
     chk("واتساب: ‎+966 و00966 والأرقام العربية", normalizeWhatsapp("+966551234567") === WA_INTL && normalizeWhatsapp("00966551234567") === WA_INTL && normalizeWhatsapp("٠٥٥١٢٣٤٥٦٧") === WA_INTL);
     chk("واتساب: الحروف والقصير يُرفضان", normalizeWhatsapp("abc") === null && normalizeWhatsapp("12345") === null && normalizeWhatsapp("0" + "1".repeat(20)) === null);
     chk("LinkedIn: يُقبل بلا بروتوكول ويُصبح https", normalizeLinkedin("linkedin.com/in/someone") === "https://linkedin.com/in/someone");
+    chk("LinkedIn: معاملاتُ التتبّع تُزال", normalizeLinkedin("https://www.linkedin.com/in/x?utm_source=share_via&utm_medium=member_ios") === "https://www.linkedin.com/in/x");
     chk("LinkedIn: نطاقٌ آخر أو نطاقٌ منتحَل يُرفض", normalizeLinkedin("https://evil.com/linkedin.com") === null && normalizeLinkedin("https://linkedin.com.evil.com/x") === null && normalizeLinkedin("javascript:alert(1)") === null);
 
     // ── أصحاب اصطناعيون
@@ -103,13 +105,26 @@ async function main() {
     chk("والطولُ مقصوصٌ بحدّه", !!long && decodeURIComponent(long.split("?text=")[1]).length < 1300);
     // لا يُخزَّن شيءٌ من الرسالة: أعمدةُ الجدول هي هذه بالضبط (`allowMessages` موافقةُ صاحبها لا رسالة)
     const cols = (await prisma.$queryRawUnsafe<{ c: string }[]>(`select column_name c from information_schema.columns where table_schema='public' and table_name='DigitalCard' order by 1`)).map((r) => r.c);
-    const expected = ["allowMessages", "bioAr", "bioEn", "createdAt", "enabled", "id", "linkedinUrl", "memberId", "publicId", "showDepartment", "showEmail", "showLinkedin", "showPhoto", "showTitle", "updatedAt", "userId", "whatsapp"];
+    const expected = ["allowMessages", "bioAr", "bioEn", "createdAt", "enabled", "id", "linkedinUrl", "memberId", "publicId", "showDepartment", "showEmail", "showLinkedin", "showPhone", "showPhoto", "showTitle", "updatedAt", "userId", "whatsapp"];
     chk("ولا عمودَ لرسائل الزوّار في جدول البطاقة (لا تُخزَّن)", JSON.stringify(cols) === JSON.stringify(expected), cols.join(","));
     chk("ولا جدولَ آخر للبطاقة", (await prisma.$queryRawUnsafe<{ n: bigint }[]>(`select count(*)::bigint n from information_schema.tables where table_schema='public' and table_name ilike '%card%'`))[0].n === BigInt(1));
 
-    // ── vCard
+    // ── vCard («حفظ جهة الاتصال»)
     const vc = vcardFor(v2);
-    chk("vCard بلا جوالٍ ولا واتساب", !vc.includes("TEL") && !vc.includes("551234567") && vc.includes("FN:") && vc.includes(`EMAIL;TYPE=INTERNET:${m.email}`));
+    chk("vCard بلا إضافاتٍ: بلا جوال", !vc.includes("TEL") && !vc.includes("551234567") && vc.includes("FN:") && vc.includes(`EMAIL;TYPE=INTERNET:${m.email}`));
+    chk("والاسمُ مقسوم (الأول؛ العائلة) — فلا يطلب iPhone «إضافة اسم»", vc.includes(`N:owner;${MARK};;;`));
+    chk("البطاقةُ الجديدة تبدأ برقمها في جهة الاتصال", card.showPhone === true);
+    const x1 = await contactExtrasFor(v2);
+    chk("الرقمُ في جهة الاتصال: رقمُ واتساب البطاقة دولياً", x1.phone === `+${WA_INTL}`, String(x1.phone));
+    chk("وفي ملفّ vCard سطرَ جوال", vcardFor(v2, x1).includes(`TEL;TYPE=CELL,VOICE:+${WA_INTL}`));
+    await prisma.member.update({ where: { id: m.id }, data: { phone: "0559998888" } });
+    await prisma.digitalCard.update({ where: { id: card.id }, data: { whatsapp: null, allowMessages: false } });
+    chk("بلا رقم واتساب ⇒ جوالُه من بياناته", (await contactExtrasFor(v2)).phone === "+966559998888");
+    await prisma.digitalCard.update({ where: { id: card.id }, data: { showPhone: false } });
+    chk("وإن أطفأ صاحبُها الخيار ⇒ لا رقم", (await contactExtrasFor(v2)).phone === null);
+    await prisma.digitalCard.update({ where: { id: card.id }, data: { showPhone: true, whatsapp: WA_INTL, allowMessages: true } });
+    await prisma.member.update({ where: { id: m.id }, data: { phone: WA } });
+    chk("والرقمُ لا يدخل ما يُعرض في الصفحة ولو كان الخيارُ مفعّلاً", !JSON.stringify(await publicCardView(card.publicId)).includes("551234567"));
 
     // ── ٣) حالُ صاحبها
     await prisma.member.update({ where: { id: m.id }, data: { isActive: false } });
@@ -154,7 +169,9 @@ async function main() {
       const photo = await fetch(`${BASE}/c/${card.publicId}/photo`, { redirect: "manual" });
       chk("HTTP: الصورةُ المخفيّة ⇒ ٤٠٤", photo.status === 404, String(photo.status));
       const vcf = await fetch(`${BASE}/c/${card.publicId}/vcard`);
+      const vcfText = await vcf.text();
       chk("HTTP: vCard يُنزَّل", vcf.status === 200 && (vcf.headers.get("content-type") ?? "").startsWith("text/vcard"));
+      chk("HTTP: وفيه رقمُ الجوال (باختيار صاحبها)", vcfText.includes(`TEL;TYPE=CELL,VOICE:+${WA_INTL}`));
       const off = await fetch(`${BASE}/c/${newPublicId()}`, { redirect: "manual" });
       chk("HTTP: معرّفٌ غيرُ موجود ⇒ ٤٠٤", off.status === 404, String(off.status));
       const junk = await fetch(`${BASE}/c/..%2F..%2Fadmin`, { redirect: "manual" });

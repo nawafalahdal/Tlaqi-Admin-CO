@@ -7,7 +7,8 @@ import { employeeIdLabel } from "@/lib/employeeId";
 /** **البطاقةُ الرقمية الذكية (NFC)** — منطقُها كلُّه هنا: لمن تكون، وما يظهر منها، ورابطُ واتساب.
  *
  *  - **لمن:** العضوُ المعتمَد النشط، وكلُّ حسابٍ قياديٍّ نشط. والمرشّحُ لا بطاقةَ له قبل اعتماده.
- *  - **ما يظهر:** ما يختاره صاحبُها وحده (`show*`)؛ والبريدُ مخفيٌّ ما لم يُظهره. ورقمُ الجوال/واتساب **لا يُعرض أبداً**.
+ *  - **ما يظهر:** ما يختاره صاحبُها وحده (`show*`)؛ والبريدُ مخفيٌّ ما لم يُظهره. ورقمُ الجوال **لا يُكتب في الصفحة**، ويُضاف
+ *    إلى «حفظ جهة الاتصال» (vCard) إن اختار صاحبُها ذلك (`showPhone`).
  *  - **الرسائل:** لا تُخزَّن. الزائرُ يكتب، والخادمُ يُعيد توجيهه إلى `wa.me` برسالةٍ جاهزة — فلا يرى الرقمَ في
  *    الصفحة ولا يُجمع من شيفرتها، ولا يبقى على المنصّة أثرٌ للرسالة (قرار المؤسس: «بدل ما يكون في ضغط على المنصة»).
  *  - **الرابط:** معرّفٌ عشوائيٌّ (نحو ٦٩ بِتاً) لا يُشتقّ من الاسم ولا الرقم الوظيفي، فلا تُخمَّن بطاقاتُ الآخرين. */
@@ -58,6 +59,8 @@ export function normalizeLinkedin(raw: string | null | undefined): string | null
   if (u.username || u.password) return null;
   u.protocol = "https:";
   u.hash = "";
+  // معاملاتُ التتبّع (utm_…) التي يُلحقها تطبيقُ LinkedIn عند المشاركة لا مكانَ لها في بطاقة
+  u.search = "";
   return u.toString().slice(0, 300);
 }
 
@@ -189,19 +192,58 @@ export async function whatsappRedirectFor(
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
 
-/** بطاقةُ جهة الاتصال (vCard 3.0) — بما اختار صاحبُها إظهارَه فقط */
-export function vcardFor(v: PublicCardView): string {
+export type ContactExtras = {
+  /** ‎+966… — إن اختار صاحبُ البطاقة إضافةَ رقمه إلى جهة الاتصال (`showPhone`) */
+  phone: string | null;
+  photo: { type: "JPEG" | "PNG"; base64: string } | null;
+};
+
+const PHOTO_MAX_BASE64 = 700_000;
+
+/** ما يُضاف إلى «حفظ جهة الاتصال» ولا يُعرض في الصفحة: الرقمُ (باختيار صاحبها) والصورة (إن أظهرها).
+ *  الرقمُ رقمُ واتساب البطاقة، وإلا جوالُه في بياناته. ويُقرأ هنا وحده — لا يمرّ بـ`PublicCardView` ولا بالصفحة. */
+export async function contactExtrasFor(view: PublicCardView): Promise<ContactExtras> {
+  const card = await prisma.digitalCard.findUnique({
+    where: { publicId: view.publicId },
+    select: {
+      showPhone: true,
+      whatsapp: true,
+      member: { select: { phone: true, avatarData: true } },
+      user: { select: { phone: true, avatarData: true } },
+    },
+  });
+  const owner = card?.member ?? card?.user;
+  const digits = card?.showPhone ? (normalizeWhatsapp(card.whatsapp) ?? normalizeWhatsapp(owner?.phone)) : null;
+  let photo: ContactExtras["photo"] = null;
+  if (view.hasPhoto && owner?.avatarData) {
+    // PNG/JPEG وحدهما: تطبيقُ جهات الاتصال في iPhone لا يقرأ WebP
+    const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/i.exec(owner.avatarData);
+    if (m && m[2].length <= PHOTO_MAX_BASE64) photo = { type: m[1].toLowerCase() === "png" ? "PNG" : "JPEG", base64: m[2] };
+  }
+  return { phone: digits ? `+${digits}` : null, photo };
+}
+
+/** بطاقةُ جهة الاتصال (vCard 3.0) — بما اختار صاحبُها إظهارَه فقط.
+ *  الاسمُ مقسومٌ (الأول ثم الباقي عائلةً) — كان يُرسَل كتلةً واحدة فيطلب iPhone «إضافة اسم». */
+export function vcardFor(v: PublicCardView, extras: ContactExtras = { phone: null, photo: null }): string {
   const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  const parts = v.fullName.trim().split(/\s+/);
+  const given = parts[0] ?? v.fullName;
+  const family = parts.slice(1).join(" ");
+  // السطرُ الطويل يُطوى كلَّ ٧٤ حرفاً بمسافةٍ في أول التالي (RFC 2425) — للصورة
+  const fold = (line: string) => line.match(/.{1,74}/g)!.join("\r\n ");
   const lines = [
     "BEGIN:VCARD",
     "VERSION:3.0",
     `FN:${esc(v.fullName)}`,
-    `N:${esc(v.fullName)};;;;`,
+    `N:${esc(family)};${esc(given)};;;`,
     "ORG:TLAQI" + (v.department ? `;${esc(v.department.name)}` : ""),
     ...(v.title ? [`TITLE:${esc(v.title)}`] : []),
+    ...(extras.phone ? [`TEL;TYPE=CELL,VOICE:${extras.phone}`] : []),
     ...(v.email ? [`EMAIL;TYPE=INTERNET:${esc(v.email)}`] : []),
     ...(v.linkedinUrl ? [`URL:${esc(v.linkedinUrl)}`] : []),
     `URL:${esc(publicCardUrl(v.publicId))}`,
+    ...(extras.photo ? [fold(`PHOTO;ENCODING=b;TYPE=${extras.photo.type}:${extras.photo.base64}`)] : []),
     "END:VCARD",
   ];
   return lines.join("\r\n") + "\r\n";
