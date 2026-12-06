@@ -2,6 +2,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import sharp from "sharp";
 import { BRAND, themeFromColor } from "@/lib/brand";
+import { shade } from "@/lib/colors";
 import { ensureFonts } from "@/lib/welcomeBanner";
 import { firstName } from "@/lib/personName";
 
@@ -479,6 +480,20 @@ function pebblePath(x: number, y: number, w: number, h: number): string {
   return `M${P(0.5, 0)} C${P(0.79, 0)} ${P(1, 0.19)} ${P(1, 0.45)} C${P(1, 0.73)} ${P(0.76, 1)} ${P(0.47, 1)} C${P(0.19, 1)} ${P(0, 0.76)} ${P(0, 0.47)} C${P(0, 0.2)} ${P(0.22, 0)} ${P(0.5, 0)} Z`;
 }
 
+/** **لونُ القسم في البطاقة — بلونه هو دائماً.** ما يُرى على Temptress يُستعمل كما هو؛ وما لا يُرى (لونُ الإدارة العليا هو
+ *  الخلفيةُ نفسُها، أو لونُ قسمٍ داكنٌ قريبٌ منها) يُفتَّح **من لونه** حتى يُرى — لا يُستعار لونُ قسمٍ آخر (كان Beige: لونَ
+ *  الموارد البشرية، فتشابهت البطاقتان). وبلا قسمٍ: Beige. */
+function pebbleColor(colorHex: string | null, bg: string): string {
+  if (!colorHex) return BRAND.beige;
+  if (contrast(colorHex, bg) >= 1.6) return colorHex;
+  for (let a = 0.05; a < 1; a += 0.05) {
+    const lifted = shade(colorHex, a);
+    if (contrast(lifted, bg) >= PEBBLE_LIFT) return lifted;
+  }
+  return BRAND.beige;
+}
+const PEBBLE_LIFT = 3.4;
+
 /** شريطُ النمط أسفل الوجهين: «موهبة» متتاليةٌ خافتةٌ بلون Beige، يقطع حدّا البطاقة أولاها وآخرتَها */
 function patternStrip(W: number, cy: number): string {
   const r = Math.round(W * 0.052);
@@ -490,8 +505,8 @@ function patternStrip(W: number, cy: number): string {
 
 /** **الوجه — بطاقةُ الشخص (التصميم المعتمد، ديسمبر ٢٠٢٦)**
  *
- *  على Temptress كاملاً من أعلى إلى أسفل: الشعارُ الكاملُ صغيراً في الوسط ← صورتُه في حصاةٍ عضويةٍ **بلون قسمه** (الإدارةُ
- *  العليا Beige كما في التصميم) ← اسمُه كبيراً مُطوَّلاً بالكشيدة ← منصبُه بالعربية ← بالإنجليزية بحروف الخطّ نفسه ← رقمُه
+ *  على Temptress كاملاً من أعلى إلى أسفل: الشعارُ الكاملُ صغيراً في الوسط ← صورتُه في حصاةٍ عضويةٍ **بلون قسمه** تحيط بها
+ *  حلقةٌ بلونه (تبقى ولو غطّت الصورةُ الحصاة؛ والإدارةُ العليا بدرجةٍ أفتح من لونها — معاينةُ ديسمبر) ← اسمُه كبيراً مُطوَّلاً بالكشيدة ← منصبُه بالعربية ← بالإنجليزية بحروف الخطّ نفسه ← رقمُه
  *  الوظيفي بـMahogany ← شريطُ نمط «موهبة». ويُحفظ مقاسُ البطاقة القياسي (CR80، ٥٤×٨٥٫٦ مم) الذي تُطبع عليه بطاقاتُ NFC. */
 export async function renderBusinessCard(d: BusinessCardData): Promise<Buffer> {
   ensureFonts();
@@ -500,11 +515,8 @@ export async function renderBusinessCard(d: BusinessCardData): Promise<Buffer> {
   const u = (v: number) => Math.round(W * v);
   const bg = BRAND.temptress;
 
-  // ── لونُ القسم في الحصاة — وما لا يُرى على Temptress يأخذ Beige بإطارٍ رفيعٍ بلون قسمه
-  const accent = d.colorHex ?? BRAND.beige;
-  const visible = contrast(accent, bg) >= 1.6;
-  const fill = visible ? accent : BRAND.beige;
-  const ring = visible ? null : accent;
+  // ── لونُ القسم: يملأ الحصاة (يظهر خلف الصورة المفرَّغة) ويرسم حلقتَها (تبقى ولو غطّت الصورةُ الحصاةَ كلَّها)
+  const fill = pebbleColor(d.colorHex, bg);
 
   // ── الشعار
   const logoW = u(0.34);
@@ -553,7 +565,7 @@ export async function renderBusinessCard(d: BusinessCardData): Promise<Buffer> {
   ${logo}
   <path d="${path}" fill="${fill}"/>
   ${portrait}
-  ${ring ? `<path d="${path}" fill="none" stroke="${ring}" stroke-width="${u(0.008)}"/>` : ""}
+  <path d="${pebblePath(bx - u(0.024), by - u(0.024), bw + u(0.048), bh + u(0.048))}" fill="none" stroke="${fill}" stroke-width="${u(0.011)}"/>
   ${text}
   ${patternStrip(W, u(1.47))}
 </svg>`;

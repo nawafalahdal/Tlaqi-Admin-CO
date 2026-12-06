@@ -34,8 +34,8 @@ export function businessCardVersion(parts: {
   employeeNo?: number | null;
 }): string {
   return cardFingerprint([
-    // biz2: تصميمُ ديسمبر ٢٠٢٦ (الحصاةُ بلون القسم، الاسمُ مطوَّلاً، المنصبُ بالعربية والإنجليزية) — يُجدّد كلَّ الروابط المخزَّنة
-    "biz2",
+    // biz3: تصميمُ ديسمبر ٢٠٢٦ (الحصاةُ وحلقتُها بلون القسم، الاسمُ مطوَّلاً، المنصبُ بالعربية والإنجليزية) — يُجدّد كلَّ الروابط المخزَّنة
+    "biz3",
     parts.fullName,
     parts.jobTitle,
     parts.role,
