@@ -2046,7 +2046,7 @@ raiseRequestHint: "Address it to a department, an administrative account, or a s
   },
   rDeptPage: {
     thisWeekSPlan: "This week's plan — {0}",
-    theWeekIsNothing: "The week is «{0}» — nothing is executed in it before management opens it.",
+    theWeekIsNothing: "The week is «{0}» — each assignee works on their task from the moment it is assigned; verification follows once management opens the week.",
     nextWeekSPlan: "Next week's plan — {0}",
     beingBuiltNowAnd: "Being built now and submitted for approval — nothing is executed in it until management opens it after the Saturday review.",
     reports: "{0} reports",

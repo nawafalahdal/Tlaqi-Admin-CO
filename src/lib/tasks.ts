@@ -37,6 +37,29 @@ export function canUpdateTask(
   return false;
 }
 
+/** **المكلَّفُ يعمل على مهمّته فورَ إسنادها** (قرار المؤسس) — يبدأ ويُعلن المعوّق ويرفع التسليم ما لم يُغلَق أسبوعُها.
+ *
+ *  كان كلُّ أسبوعٍ مقفلاً للتنفيذ حتى يمرّ بدورته كاملةً (رفعٌ ← اعتمادٌ ← مراجعةُ السبت ← فتحٌ تنفيذي)، فيرى العضوُ
+ *  مهمّتَه وأزرارَها وتُرفض كلُّ ضغطة. والآن صاحبُ المهمّة وحده يعمل عليها قبل الفتح؛ وما سواه يبقى بقفله: القائدُ
+ *  نيابةً عنه، والتحقّقُ، والتمديدُ والإسقاط — والأسبوعُ المُغلَق لا يُكتب فيه أحد (ما لم يكتمل يُرحَّل). */
+export function isTaskOwner(session: Session, task: { ownerUserId: string | null; ownerMemberId: string | null }) {
+  return (
+    (!!task.ownerUserId && task.ownerUserId === session.user.id) ||
+    (!!task.ownerMemberId && task.ownerMemberId === session.user.id)
+  );
+}
+
+async function assertOwnerCanWork(
+  session: Session,
+  task: { periodId: string | null; ownerUserId: string | null; ownerMemberId: string | null }
+) {
+  if (task.periodId && isTaskOwner(session, task)) {
+    const period = await prisma.executionPeriod.findUnique({ where: { id: task.periodId }, select: { state: true } });
+    if (period && period.state !== "closed") return;
+  }
+  await assertPeriodWritable(task.periodId);
+}
+
 export type TaskResult = { ok: true; id: string; message: string } | { ok: false; reason: string };
 
 /** يُنشئ مهمّةً في خطة أسبوع.
@@ -178,9 +201,9 @@ export async function updateTaskState(opts: {
   if (!canUpdateTask(opts.session, task)) {
     return { ok: false, reason: "تحديثُ المهمّة لصاحبها ولقائد قسمها" };
   }
-  // القفلُ في الخادم: الأسبوعُ غيرُ المفتوح لا يُكتَب فيه مهما نُودي
+  // القفلُ في الخادم: صاحبُ المهمّة يعمل ما لم يُغلَق أسبوعُها، وغيرُه بقفل الفتح (`assertOwnerCanWork`)
   try {
-    await assertPeriodWritable(task.periodId);
+    await assertOwnerCanWork(opts.session, task);
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : "الأسبوع غير مفتوح" };
   }
@@ -232,7 +255,7 @@ export async function submitTaskWork(opts: {
     return { ok: false, reason: "رفعُ التسليم لصاحب المهمّة ولقائد قسمه" };
   }
   try {
-    await assertPeriodWritable(task.periodId);
+    await assertOwnerCanWork(opts.session, task);
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : "الأسبوع غير مفتوح" };
   }

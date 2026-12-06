@@ -224,11 +224,24 @@ function sess(role: string, id: string, name: string, departmentId: string | nul
     process.exit(1);
   }
 
-  // ══ ١٥) القفل يَمنع التحديثَ قبل الفتح
+  // ══ ١٥) قبل الفتح: المكلَّفُ يعمل على مهمّته (قرار المؤسس)، وغيرُه بقفل الفتح
   {
+    const byLead = await updateTaskState({ taskId: t1.id, state: "in_progress", session: L });
+    chk("١٥ · القائدُ لا يُحدِّث مهمّةَ غيره نيابةً عنه في أسبوعٍ لم يُفتَح", byLead.ok === false,
+        byLead.ok === false ? byLead.reason : "مرّ!");
     const early = await updateTaskState({ taskId: t1.id, state: "in_progress", session: W });
-    chk("١٥ · ولا يُحدَّث تنفيذٌ في أسبوعٍ لم يُفتَح", early.ok === false,
-        early.ok === false ? early.reason : "مرّ!");
+    chk("١٥ · والمكلَّفُ يبدأ مهمّتَه فورَ إسنادها ولو لم يُفتَح الأسبوع", early.ok, early.ok ? "" : early.reason);
+    const back = await updateTaskState({ taskId: t1.id, state: "not_started", session: W });
+    chk("١٥ · ويُعيدها كما كانت", back.ok);
+    // والأسبوعُ المُغلَق لا يُكتب فيه حتى صاحبُ المهمّة — ما لم يكتمل يُرحَّل
+    const pid = (await prisma.planTask.findUniqueOrThrow({ where: { id: t1.id }, select: { periodId: true } })).periodId!;
+    const was = (await prisma.executionPeriod.findUniqueOrThrow({ where: { id: pid }, select: { state: true } })).state;
+    await prisma.executionPeriod.update({ where: { id: pid }, data: { state: "closed" } });
+    const closedTry = await updateTaskState({ taskId: t1.id, state: "in_progress", session: W });
+    const closedSubmit = await submitTaskWork({ taskId: t1.id, note: "x", evidenceUrl: "https://docs.google.com/document/d/x", session: W });
+    await prisma.executionPeriod.update({ where: { id: pid }, data: { state: was } });
+    chk("١٥ · والأسبوعُ المُغلَق لا يكتب فيه صاحبُ المهمّة ولا يرفع", closedTry.ok === false && closedSubmit.ok === false,
+        closedTry.ok === false ? closedTry.reason : "مرّ!");
   }
 
   // ══ ٧/٨) الرفعُ والاعتماد مع قياس الحِمل

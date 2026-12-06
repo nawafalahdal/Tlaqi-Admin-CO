@@ -135,9 +135,14 @@ export async function setTaskStatus(actor: MkActor, taskId: string, status: stri
     });
     if (!task) return fail("not_found");
     const access = await campaignAccess(actor, task.campaignId);
-    if (!access.canView) return fail("not_found");
+    // المُسنَدُ إليه: عضوٌ نشطٌ ما زال في فريق الحملة — بأيّ مسؤوليةٍ فيه. كان يُشترط أن تكون مسؤوليتُه في الحملة ضمن
+    // قدراته الحالية، فإن عُدّلت قدراتُه بعد الإسناد بقيت المهمّةُ في «مهامي» ورُفض تحديثُها («من مسؤولية المسنَد إليه»)
+    const isAssignee =
+      !!actor.member &&
+      actor.member.id === task.assigneeId &&
+      (await prisma.marketingCampaignMember.count({ where: { campaignId: task.campaignId, memberId: actor.member.id } })) > 0;
+    if (!access.canView && !isAssignee) return fail("not_found");
     const isCoordinator = access.roles.has("coordinator");
-    const isAssignee = !!actor.member && actor.member.id === task.assigneeId && access.roles.size > 0;
     if (!isCoordinator && !isAssignee) return fail("forbidden", { role: "assignee" });
     // إعادةُ فتح المنجزة أو الملغاة قرارُ المنسّق
     if ((task.status === "done" || task.status === "cancelled") && to !== task.status && !isCoordinator) return fail("forbidden", { role: "coordinator" });
