@@ -13,7 +13,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const { p } = await searchParams;
   const queue = work ? await workQueue(actor, "publishing", { page: Number.parseInt(p ?? "1", 10) || 1 }) : null;
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell">
       <MkHeader mk={mk} current="publishing" isManager={isManager} canArchive={canArchive} work={work} notices={notices} title={mk.work.titles.publishing} description={mk.work.hints.publishing} />
       {queue ? <WorkQueueView mk={mk} stage="publishing" {...queue} /> : <Muted>{mk.work.noAccess}</Muted>}
     </main>

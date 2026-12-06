@@ -33,7 +33,7 @@ export default async function DepartmentLeaderPage({ params }: { params: Promise
 
   return (
     <div className="min-h-screen bg-page">
-      <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell page-shell--narrow">
         <Link href={`/admin/departments/${slug}`} className="text-xs font-bold text-black/50 hover:underline">
           ← {p.dept.name}
         </Link>

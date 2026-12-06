@@ -53,7 +53,7 @@ async function TicketsBoard() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         <PageHeader title={tt.title} description={<>{tt.subtitle}</>} />
 
         <TicketCta
@@ -178,14 +178,16 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     }`;
   return (
     <div className="min-h-screen bg-page">
-      <nav aria-label={L.tickets} className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pt-5 sm:px-5 sm:pt-7">
-        <Link href="/admin/tickets" aria-current={view === "tickets" ? "page" : undefined} className={pill(view === "tickets")}>
-          {L.tickets}
-        </Link>
-        <Link href="/admin/tickets?view=approvals" aria-current={view === "approvals" ? "page" : undefined} className={pill(view === "approvals")}>
-          {L.approvals}
-        </Link>
-      </nav>
+      <div className="page-shell page-shell--strip">
+        <nav aria-label={L.tickets} className="flex gap-2 overflow-x-auto">
+          <Link href="/admin/tickets" aria-current={view === "tickets" ? "page" : undefined} className={pill(view === "tickets")}>
+            {L.tickets}
+          </Link>
+          <Link href="/admin/tickets?view=approvals" aria-current={view === "approvals" ? "page" : undefined} className={pill(view === "approvals")}>
+            {L.approvals}
+          </Link>
+        </nav>
+      </div>
       {view === "approvals" ? <ApprovalsView /> : <TicketsBoard />}
     </div>
   );

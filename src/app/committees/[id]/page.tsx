@@ -67,7 +67,7 @@ export default async function CommitteePage({
 
   return (
     <div className="min-h-screen bg-page">
-      <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         <PageHeader
           back={
             <Link href="/committees" className="mb-2 inline-flex text-xs font-bold text-black/55 hover:underline">

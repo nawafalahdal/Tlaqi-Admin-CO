@@ -44,7 +44,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
 
   return (
     <div className="min-h-screen bg-page">
-      <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-5 sm:pt-7">
+      <div className="page-shell page-shell--strip">
         {/* لا عنوانَ فوق التبويبات: لكل تبويبٍ عنوانُه، فلا يتكرّر «الأعضاء» ووصفُه فوق «الدعوات» ووصفِها */}
         <nav aria-label={L.title} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
           {ownDept && (
@@ -66,7 +66,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
       {view === "welcome" && <WelcomeCardsView searchParams={params} />}
       {view === "onboarding" && <OnboardingView searchParams={params} />}
       {view === "assessments" && (
-        <main className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
+        <main className="page-shell">
           <AssessmentsView />
         </main>
       )}

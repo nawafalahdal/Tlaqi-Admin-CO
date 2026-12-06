@@ -62,7 +62,7 @@ export default async function NotificationsPage() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell page-shell--narrow">
         <PageHeader title={t.title} description={t.description} />
         {/* أين تصل الرسائل، ومن أين تأتي — ليُنقَل المرسِلُ من «غير المرغوب» مرّةً
             فتصل بعدها في البريد الوارد دائماً. والمرسِلُ عنوانٌ معلَن لا سرّ */}

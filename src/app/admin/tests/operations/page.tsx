@@ -27,7 +27,7 @@ export default async function OperationsTestPage() {
 
   return (
     <div className="min-h-screen bg-page">
-      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell page-shell--narrow">
         <BackButton />
         <PageHeader title={t.opsExtras.opsTestTitle} description={<>{t.opsExtras.opsTestHint}</>} />
         <TestEditor trackId={track.id} questions={track.questions.map(toQuestionViewModel)} theme={theme} />

@@ -4,7 +4,7 @@ import { AppSidebar } from "@/components/sidebar/AppSidebar";
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <AppSidebar>
-      <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-5 sm:py-8">{children}</main>
+      <main className="page-shell">{children}</main>
     </AppSidebar>
   );
 }

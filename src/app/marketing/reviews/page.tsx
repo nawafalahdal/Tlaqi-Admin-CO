@@ -16,7 +16,7 @@ export default async function ReviewsPage() {
   const reviews = items.filter((i) => REVIEW_KINDS.includes(i.kind));
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell">
       <MkHeader mk={mk} current="reviews" isManager={isManager} canArchive={canArchive} work={work} notices={notices} title={mk.reviews.title} description={mk.reviews.hint} />
       <Section title={mk.reviews.title}>
         {reviews.length === 0 ? (

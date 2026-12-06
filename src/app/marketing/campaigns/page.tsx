@@ -26,7 +26,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const label = { active: mk.campaigns.filterActive, all: mk.campaigns.filterAll, archived: mk.campaigns.filterArchived };
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell">
       <MkHeader
         mk={mk}
         current="campaigns"

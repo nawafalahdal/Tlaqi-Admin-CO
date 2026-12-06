@@ -18,7 +18,7 @@ export function GenderPrompt() {
   const [state, action, pending] = useActionState(setMyGenderAction, { saved: false, error: null });
 
   return (
-    <div className="mx-auto w-full max-w-[72rem] px-4 pt-4 sm:px-5">
+    <div className="page-shell page-shell--strip">
       <form action={action} className="ticket-cta" aria-label={t.promptTitle}>
         <span className="ticket-cta__icon" aria-hidden="true">
           <NavGlyph name="members" />

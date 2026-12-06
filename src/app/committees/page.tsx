@@ -132,7 +132,7 @@ export default async function CommitteesPage({
 
   return (
     <div className="min-h-screen bg-page">
-      <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         <PageHeader
           title={L.title}
           description={L.desc}

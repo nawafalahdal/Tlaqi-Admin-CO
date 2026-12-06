@@ -20,7 +20,7 @@ export default async function MarketingSettingsPage() {
   const { actor, mk, isManager, locale, canArchive, work, notices } = await marketingPage("/marketing/settings");
   if (!isManager) {
     return (
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         <MkHeader mk={mk} current={null} isManager={false} title={mk.settings.title} />
         <Muted>{mk.settings.notManager}</Muted>
       </main>
@@ -34,7 +34,7 @@ export default async function MarketingSettingsPage() {
   const textReason = ai.text.reason ? (mk.ai.reasons as Record<string, string>)[ai.text.reason] ?? ai.text.reason : null;
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell">
       <MkHeader mk={mk} current="settings" isManager canArchive={canArchive} work={work} notices={notices} title={L.title} />
 
       <Section title={L.team} hint={L.teamHint}>

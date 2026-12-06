@@ -23,7 +23,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
   const pageHref = (n: number) => `/marketing/archive?${new URLSearchParams({ q: "1", ...Object.fromEntries(Object.entries(query).filter(([, v]) => v)), p: String(n) } as Record<string, string>)}`;
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell">
       <MkHeader mk={mk} current="archive" isManager={isManager} canArchive={canArchive} work={work} notices={notices} title={L.title} description={L.hint} />
       {!canArchive ? (
         <Muted>{L.forbidden}</Muted>

@@ -68,7 +68,7 @@ export async function OnboardingView({
   ];
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell">
       <PageHeader
         title={t.dashTitle}
         description={t.dashDesc}

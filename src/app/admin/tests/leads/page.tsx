@@ -26,7 +26,7 @@ export default async function LeadsTestPage() {
 
   return (
     <div className="min-h-screen bg-page">
-      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell page-shell--narrow">
         <BackButton />
         <PageHeader title={t.testEditorPage.leadsTitle} description={<>{t.testEditorPage.leadsSubtitle}</>} />
         <TestEditor trackId={track.id} questions={track.questions.map(toQuestionViewModel)} theme={theme} />

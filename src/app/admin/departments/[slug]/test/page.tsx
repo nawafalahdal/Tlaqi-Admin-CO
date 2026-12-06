@@ -34,7 +34,7 @@ export default async function DepartmentTestPage({
 
   return (
     <div className="min-h-screen bg-page">
-      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell page-shell--narrow">
         {/* الإدارةُ العليا لوحتُها «/senior» لا صفحةُ قسم */}
         <BackButton fallbackHref={department.leadershipOnly && !department.parentId ? "/senior" : `/admin/departments/${department.slug}`} />
         <PageHeader title={<>{t.testEditorPage.deptTitlePrefix} {department.name}</>} description={<>{t.testEditorPage.deptSubtitle}</>} />

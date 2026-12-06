@@ -42,7 +42,8 @@ export function OrgExplorer({ graph, L, pdf, download }: { graph: OrgGraph; L: L
 
   return (
     <div className="relative overflow-hidden rounded-[30px] text-black shadow-[0_30px_60px_-44px_rgba(52,29,43,0.4)] ring-1 ring-black/[0.06]" style={{ background: BG }}>
-      <div className="relative mx-auto max-w-[1180px] px-4 pb-16 pt-8 sm:px-8 sm:pt-10">
+      {/* على الإطار العريض (≥ ٩٦rem): يمتدّ الهيكلُ مع الإطار، وتتوزّع الأقسامُ أعمدةً بقدر ما يتّسع (لا ثلاثةٌ ثابتة وسطَ فراغ) */}
+      <div className="relative mx-auto max-w-[1180px] px-4 pb-16 pt-8 sm:px-8 sm:pt-10 @min-[96rem]:max-w-none @min-[96rem]:px-12">
         {/* ── الترويسة */}
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
@@ -121,7 +122,7 @@ export function OrgExplorer({ graph, L, pdf, download }: { graph: OrgGraph; L: L
             </div>
             <div className="relative mt-6">
               <div aria-hidden className="pointer-events-none absolute inset-x-[8%] -top-3 hidden h-px bg-gradient-to-l from-transparent via-black/15 to-transparent md:block" />
-              <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3 @min-[96rem]:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))]">
                 {graph.departments.map((d) => (
                   <Department key={d.id} unit={d} P={P} onOpen={open} L={L} />
                 ))}

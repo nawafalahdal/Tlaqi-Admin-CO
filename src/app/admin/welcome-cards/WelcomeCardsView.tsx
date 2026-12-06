@@ -58,9 +58,7 @@ export async function WelcomeCardsView({
 
   return (
     <div className="min-h-screen bg-page">
-      <main
-        className={`mx-auto flex flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8 ${tab === "certificates" ? "max-w-6xl" : "max-w-5xl"}`}
-      >
+      <main className="page-shell">
         <PageHeader
           title={R.title}
           description={canCertify ? R.descIssuer : canSend ? L.resendTheWelcomeCard : L.requestAWelcomeCard}

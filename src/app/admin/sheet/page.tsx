@@ -23,7 +23,7 @@ export default async function SheetPage() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell page-shell--form">
         <PageHeader title={t.sheetPage.title} description={t.sheetPage.subtitle} />
         <Card className="flex flex-col items-start gap-3 p-5 sm:p-6">
           {sheetUrl ? (

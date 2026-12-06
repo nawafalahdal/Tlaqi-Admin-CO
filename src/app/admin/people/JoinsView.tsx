@@ -17,7 +17,7 @@ export async function JoinsView({ session, empty }: { session: Session; empty: s
       <CandidateApprovals session={session} />
     );
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell">
       {body}
       {/* لمن لا يحسم شيئاً الآن — لا تبويبٌ فارغٌ صامت */}
       <p className="text-center text-xs text-black/40 [main:has(section)_&]:hidden">{empty}</p>

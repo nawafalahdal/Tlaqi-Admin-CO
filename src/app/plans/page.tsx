@@ -35,7 +35,7 @@ export default async function PlansPage() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
 
         {/* ── الواجهة: الشعارُ والعنوانُ والنبذة في لوحةٍ واحدةٍ بالهوية.
             وهي أولُ ما يُقرأ عمداً: من دخل يعرف ما هي تلاق ولماذا،

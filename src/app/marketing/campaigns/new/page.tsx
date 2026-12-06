@@ -15,7 +15,7 @@ export default async function NewCampaignPage() {
   const allowed = hasCapability(actor, "coordinator");
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell page-shell--narrow">
       <MkHeader
         mk={mk}
         current={null}

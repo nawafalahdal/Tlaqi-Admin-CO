@@ -22,10 +22,11 @@ export function EmptyState({
   );
 }
 
-/** هيكلُ تحميلٍ يشبه الصفحة التي ستأتي: رأسٌ ثم بطاقات — فلا تقفز الصفحة حين تصل */
-export function PageSkeleton({ label, cards = 3 }: { label: string; cards?: number }) {
+/** هيكلُ تحميلٍ يشبه الصفحة التي ستأتي: رأسٌ ثم بطاقات — فلا تقفز الصفحة حين تصل.
+ *  `inline`: داخل تخطيطٍ يرسم إطارَ الصفحة بنفسه (`page-shell`) — فلا إطارَ داخل إطار */
+export function PageSkeleton({ label, cards = 3, inline = false }: { label: string; cards?: number; inline?: boolean }) {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-5 sm:py-8" aria-busy="true" aria-live="polite">
+    <div className={inline ? "flex flex-col gap-6" : "page-shell"} aria-busy="true" aria-live="polite">
       <span className="sr-only">{label}</span>
       <div className="flex flex-col gap-2" aria-hidden="true">
         <span className="skel h-4 w-32" />

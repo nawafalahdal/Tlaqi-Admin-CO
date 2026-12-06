@@ -59,7 +59,7 @@ export default async function OnboardingMemberPage({ params }: { params: Promise
   );
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 sm:px-5 sm:py-8">
+    <main className="page-shell page-shell--narrow">
       <PageHeader
         title={m.fullName}
         description={t.profileTitle}

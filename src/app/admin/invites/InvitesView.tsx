@@ -121,7 +121,7 @@ export async function InvitesView() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         <div>
           <h1 className="text-lg font-bold sm:text-xl">{t.title}</h1>
           {/* قاعدةُ «منصبٌ واحد لشخصٍ واحد» في «السجل» مرّةً واحدة — ويفرضها الخادمُ عند الإنشاء (`assertRoleSeatAvailable`) */}
