@@ -421,18 +421,12 @@ export async function renderWelcomeCard(d: WelcomeCardData): Promise<Buffer> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-/** **بطاقةُ العمل (Business Card)** — مقترحٌ للمعاينة، لم يُربط بصفحةٍ بعد (بانتظار اعتماد المؤسس).
- *
- *  **رسميةٌ على طريقة بطاقات الجهات** (مرجعُ المؤسس، نوفمبر 2026)، بمقاس البطاقة الرسمي **CR80 طولياً (٥٤×٨٥٫٦ مم)**
- *  وبدقّة الطباعة (٦٠٠ نقطة/بوصة):
- *  - **الوجه:** الشعارُ الكامل (العلامةُ واسمُنا TLAQI) أعلى اليمين، وصورةٌ شخصيةٌ مستطيلة (صورةُ هوية) بإطارٍ رفيعٍ بلون
- *    القسم، وشريطٌ عموديٌّ يساراً بلون القسم يحمل اسمَه، وكتلةٌ سفلى بلون الهوية (Temptress) فيها الاسمُ والمنصبُ والمهمّة.
- *  - **الظهر:** Temptress كاملاً والشعارُ الكاملُ في منتصفه.
- *  - **النمط:** «موهبة» واحدةٌ كبيرةٌ يقطعها حدُّ البطاقة فلا يظهر إلا نصفُها — في الوجه على حافة الكتلة اليمنى بلون القسم
- *    (تقابل شريطَه)، وفي الظهر خافتةً تطلع من الحافة السفلى تحت الشعار — بقرار المؤسس.
- *    (يخالف هذا قواعدَ في الدليل: «لا نمط خلف نص»، و«لا شفافية»، و«الشعارُ الكامل لا يقلّ عن ٧٠ مم» — والبطاقةُ عرضُها ٥٤.
- *    والقرارُ للمؤسس، ومذكورٌ في سجلّ الهوية.)
- *  - **الألوان:** الشريطُ بلون القسم؛ والموارد البشرية (Beige) شريطُها Beige بحدٍّ بنفسجيّ كي يُرى؛ والإدارة العليا بنفسجيّ. */
+/** **بطاقةُ العمل (Business Card)** — التصميمُ المعتمد (مرجعُ المؤسس، ديسمبر ٢٠٢٦)، بمقاس البطاقة الرسمي **CR80 طولياً
+ *  (٥٤×٨٥٫٦ مم)** الذي تُطبع عليه بطاقاتُ NFC، وبدقّة الطباعة (٦٠٠ نقطة/بوصة). ومصدرُها الواحدُ `businessCardData`: «بطاقتي»
+ *  ورسالةُ الترحيب والطباعة ترسمها كلُّها من هنا، فتتّحد البطاقاتُ تصميماً وتختلف بما لكلّ شخصٍ من بيانات.
+ *  - **الوجه:** Temptress؛ الشعارُ الكاملُ أعلاه، وصورةُ صاحبها في حصاةٍ عضويةٍ **بلون قسمه**، واسمُه مطوَّلاً بالكشيدة،
+ *    ومنصبُه بالعربية ثم بالإنجليزية، ورقمُه الوظيفي بـMahogany، وشريطُ «موهبة» أسفلها.
+ *  - **الظهر:** Temptress والشعارُ الكاملُ في منتصفه، وشريطُ «موهبة» نفسُه. */
 export const BIZ_MM = { w: 54, h: 85.6 } as const;
 const BIZ_PX_PER_MM = 600 / 25.4;
 const mm = (v: number) => Math.round(v * BIZ_PX_PER_MM);
@@ -443,158 +437,140 @@ export type BusinessCardData = {
   position: string;
   /** المهمّة: المسمّى الوظيفي كما سجّله صاحبه — يُترك سطرُه إن غاب */
   task: string | null;
+  /** السطرُ العربي تحت الاسم كما يُطبع: المنصبُ الرسمي، أو مسمّى العضو إن سجّله (`businessCardData`) */
+  titleAr?: string;
+  /** السطرُ الإنجليزي تحته («Founder»، «Chief Executive Officer»…) — من الدور، لا يُكتب إن غاب */
+  titleEn?: string | null;
   departmentName: string | null;
   colorHex: string | null;
-  /** صورتُه الشخصية كما رفعها — وبدونها الحرفُ الأول من اسمه */
+  /** صورتُه الشخصية كما رفعها — وبدونها الهيئةُ الافتراضية أو الحرفُ الأول من اسمه */
   photo: Buffer | null;
-  /** الرقمُ الوظيفي (`TLAQI - 001`) — سطرٌ ثابتٌ أسفل البطاقة كما في بطاقات الجهات؛ يُترك إن لم يُسنَد بعد */
+  /** الرقمُ الوظيفي (`TLAQI - 001`) — يُترك إن لم يُسنَد بعد */
   employeeId?: string | null;
 };
 
 const LOGO_RATIO = 706 / 2400;
 
-/** **الوجه:** الهويةُ الرسمية للشخص */
+/** **التطويلُ في الاسم** كما في التصميم المعتمد («نــواف الأهـــدل»، «محمـــد البقـــمي»): كشيدةٌ واحدةٌ في كلّ كلمة، عند
+ *  الوصلة الأقرب إلى وسطها (وعند التساوي الأبعد)؛ ولا يُطوَّل ما فيه حرفٌ غيرُ عربي أو تطويلٌ سلفاً. */
+const NON_JOINING = new Set([..."اأإآدذرزوؤةءىـ"]);
+const ARABIC_LETTER = /[\u0621-\u064A]/;
+export function stretchName(name: string, len = 3): string {
+  if (/[A-Za-z\u0640]/.test(name)) return name;
+  return name
+    .split(/(\s+)/)
+    .map((w) => {
+      const letters = [...w];
+      // لفظُ الجلالة لا يُطوَّل («عبدالله»): الكشيدةُ تكسر ربطَه
+      if (letters.length < 3 || !letters.every((c) => ARABIC_LETTER.test(c)) || w.includes("لله")) return w;
+      const joints: number[] = [];
+      for (let i = 0; i < letters.length - 1; i++) if (!NON_JOINING.has(letters[i])) joints.push(i);
+      if (!joints.length) return w;
+      const mid = (letters.length - 1) / 2;
+      const at = joints.reduce((best, j) => (Math.abs(j - mid) <= Math.abs(best - mid) ? j : best), joints[0]);
+      return letters.slice(0, at + 1).join("") + "ـ".repeat(len) + letters.slice(at + 1).join("");
+    })
+    .join("");
+}
+
+/** الشكلُ العضويُّ الذي يحمل الصورة — حصاةُ الشعار نفسُها: أعرضُ أعلاها، وأسفلُها أضيق ومائلٌ قليلاً (كما في التصميم المعتمد) */
+function pebblePath(x: number, y: number, w: number, h: number): string {
+  const P = (px: number, py: number) => `${(x + px * w).toFixed(1)} ${(y + py * h).toFixed(1)}`;
+  return `M${P(0.5, 0)} C${P(0.79, 0)} ${P(1, 0.19)} ${P(1, 0.45)} C${P(1, 0.73)} ${P(0.76, 1)} ${P(0.47, 1)} C${P(0.19, 1)} ${P(0, 0.76)} ${P(0, 0.47)} C${P(0, 0.2)} ${P(0.22, 0)} ${P(0.5, 0)} Z`;
+}
+
+/** شريطُ النمط أسفل الوجهين: «موهبة» متتاليةٌ خافتةٌ بلون Beige، يقطع حدّا البطاقة أولاها وآخرتَها */
+function patternStrip(W: number, cy: number): string {
+  const r = Math.round(W * 0.052);
+  const step = W * 0.15;
+  let out = "";
+  for (let k = 0; k < 7; k++) out += motifAt("talent", BRAND.beige, Math.round(W * 0.05 + k * step), cy, r, 0.12);
+  return out;
+}
+
+/** **الوجه — بطاقةُ الشخص (التصميم المعتمد، ديسمبر ٢٠٢٦)**
+ *
+ *  على Temptress كاملاً من أعلى إلى أسفل: الشعارُ الكاملُ صغيراً في الوسط ← صورتُه في حصاةٍ عضويةٍ **بلون قسمه** (الإدارةُ
+ *  العليا Beige كما في التصميم) ← اسمُه كبيراً مُطوَّلاً بالكشيدة ← منصبُه بالعربية ← بالإنجليزية بحروف الخطّ نفسه ← رقمُه
+ *  الوظيفي بـMahogany ← شريطُ نمط «موهبة». ويُحفظ مقاسُ البطاقة القياسي (CR80، ٥٤×٨٥٫٦ مم) الذي تُطبع عليه بطاقاتُ NFC. */
 export async function renderBusinessCard(d: BusinessCardData): Promise<Buffer> {
   ensureFonts();
   const W = mm(BIZ_MM.w);
   const H = mm(BIZ_MM.h);
-  const page = BRAND.beige;
-  const block = BRAND.temptress;
-  const accent = palette(d.colorHex).bg;
-  const hr = contrast(accent, BRAND.beige) < 1.5; // Beige على Beige لا يُرى
-  const strip = accent;
-  const stripEdge = hr ? BRAND.temptress : contrast(accent, block) < 1.25 ? BRAND.beige : null;
-  const onStrip = themeFromColor(strip).text === BRAND.ink ? BRAND.temptress : BRAND.beige;
-  const frame = hr ? BRAND.temptress : accent;
+  const u = (v: number) => Math.round(W * v);
+  const bg = BRAND.temptress;
 
-  // ── الأبعاد
-  const M = mm(5);
-  const blockTop = mm(56);
-  const stripX = mm(4);
-  const stripW = mm(6.5);
-  const stripBottom = blockTop + mm(5); // يدخل الكتلةَ قليلاً كما في بطاقات الجهات
-  const PW = mm(24);
-  // الشعارُ الكامل بعرض الصورة تماماً، على حافتيها، متمركزاً في المسافة فوق إطارها
-  const logoW = PW;
+  // ── لونُ القسم في الحصاة — وما لا يُرى على Temptress يأخذ Beige بإطارٍ رفيعٍ بلون قسمه
+  const accent = d.colorHex ?? BRAND.beige;
+  const visible = contrast(accent, bg) >= 1.6;
+  const fill = visible ? accent : BRAND.beige;
+  const ring = visible ? null : accent;
+
+  // ── الشعار
+  const logoW = u(0.34);
   const logoH = Math.round(logoW * LOGO_RATIO);
-  const PH = mm(30);
-  const PX = W - M - mm(1) - PW;
-  const PY = mm(19);
+  const logo = `<image href="${logoUri("on-temptress")}" x="${Math.round((W - logoW) / 2)}" y="${u(0.075)}" width="${logoW}" height="${logoH}"/>`;
 
-  // ── نمطٌ واحدٌ كبيرٌ في الكتلة يقطعه الحدّ فلا يظهر إلا نصفُه (قرار المؤسس): «موهبة» على الحافة اليمنى **بلون القسم** —
-  //    يُقابل شريطَ القسم يساراً فتتّزن البطاقة، ولكلّ قسمٍ طابعُه. وما لا يُرى لونُه على الكتلة (الإدارة العليا، Beige) فبـBeige
-  const bcy = blockTop + (H - blockTop) / 2;
-  const tint = hr || contrast(accent, block) < 1.25 ? BRAND.beige : accent;
-  const faint = `<g clip-path="url(#blk)">${motifAt("talent", tint, W, bcy, mm(14), tint === BRAND.beige ? 0.1 : 0.24)}</g>`;
-
-  // ── الصورة: مستطيلةٌ بإطارٍ رفيعٍ وهامشٍ أبيضَ كصورة الهوية
-  let portrait: string;
+  // ── الحصاةُ والصورة
+  const bw = u(0.7);
+  const bh = u(0.74);
+  const bx = Math.round((W - bw) / 2);
+  const by = u(0.235);
+  const path = pebblePath(bx, by, bw, bh);
+  let portrait = "";
   if (d.photo) {
-    const png = await sharp(d.photo).resize(PW, PH, { fit: "cover", position: "top" }).png().toBuffer();
-    portrait = `<image href="data:image/png;base64,${png.toString("base64")}" x="${PX}" y="${PY}" width="${PW}" height="${PH}"/>`;
+    // تُملأ الحصاةُ بالصورة من أعلاها (الوجهُ لا يُقصّ)؛ والصورةُ المفرَّغة يظهر لونُ القسم خلفها
+    const png = await sharp(d.photo).resize(bw, bh, { fit: "cover", position: "top" }).png().toBuffer();
+    portrait = `<image href="data:image/png;base64,${png.toString("base64")}" x="${bx}" y="${by}" width="${bw}" height="${bh}" clip-path="url(#pebble)" preserveAspectRatio="xMidYMin slice"/>`;
   } else {
     const initial = firstName(d.fullName).trim().charAt(0) || "T";
-    portrait =
-      `<rect x="${PX}" y="${PY}" width="${PW}" height="${PH}" fill="${hr ? BRAND.temptress : accent}"/>` +
-      t(initial, PX + PW / 2, PY + PH / 2 + mm(4), mm(12), hr ? BRAND.beige : onStrip, { anchor: "middle", weight: HERO });
+    portrait = t(initial, W / 2, by + bh / 2 + u(0.07), u(0.22), themeFromColor(fill).text === BRAND.ink ? BRAND.temptress : BRAND.beige, { anchor: "middle", weight: HERO });
   }
-  const pad = mm(1);
 
-  // ── الشريط: اسمُ القسم عمودياً يُقرأ من أعلى
-  const dept = d.departmentName?.trim() || "TLAQI";
-  const deptSize = await fit(dept, mm(3.3), blockTop - mm(12), mm(2.2), 700);
-  const sx = stripX + stripW / 2;
-  const sy = blockTop / 2;
-  const stripLabel = `<g transform="translate(${sx} ${sy}) rotate(90)">${t(dept, 0, Math.round(deptSize * 0.35), deptSize, onStrip, { anchor: "middle", weight: 700 })}</g>`;
-
-  // ── الكتلة: كلامٌ يأخذ مكانه (قرار المؤسس) — على شبكةٍ ثابتة تتّسق بها البطاقاتُ كلُّها:
-  //    **عمودٌ بلون القسم** يمينَ الكلام يؤطّره كعنوان بطاقةٍ رسمية ويُقابل شريطَ القسم يساراً؛ ثم الاسمُ كبيراً، فالمنصبُ،
-  //    فالمهمّة، بمسافاتٍ متساوية من أعلى الكتلة؛ والرقمُ الوظيفي سطرٌ ثابتٌ أسفلها. والاسمُ الطويلُ سطران ولا يبلغ الرقم
-  const barW = mm(1.2);
-  const barX = W - M - barW;
-  const RX = barX - mm(2.4);
-  const TW = RX - M;
+  // ── الاسمُ مطوَّلاً — فإن لم يتّسع مطوَّلاً كُتب بلا تطويل، ثم صغُر بحدّ
   const name = d.fullName.trim();
-  let nameLines = [name];
-  let nameSize = await fit(name, mm(5), TW, mm(3.4), HERO);
-  const words = name.split(/\s+/);
-  if (nameSize < mm(3.8) && words.length > 1) {
-    const binds = new Set(["بن", "بنت", "ابن", "عبد", "أبو", "ابو", "آل"]);
-    let best: [string, string] = [words[0], words.slice(1).join(" ")];
-    let bestDiff = Infinity;
-    for (let i = 1; i < words.length; i++) {
-      if (binds.has(words[i - 1])) continue;
-      const a = words.slice(0, i).join(" ");
-      const b = words.slice(i).join(" ");
-      const diff = Math.abs(a.length - b.length);
-      if (diff < bestDiff) [best, bestDiff] = [[a, b], diff];
-    }
-    nameLines = best;
-    nameSize = Math.min(await fit(best[0], mm(3.8), TW, mm(3), HERO), await fit(best[1], mm(3.8), TW, mm(3), HERO));
+  const maxW = u(0.86);
+  const stretched = stretchName(name);
+  let shown = stretched;
+  let nameSize = await fit(stretched, u(0.095), maxW, u(0.075), 700);
+  if (nameSize < u(0.095) && stretched !== name) {
+    shown = name;
+    nameSize = await fit(name, u(0.095), maxW, u(0.058), 700);
   }
-  const posSize = await fit(d.position, mm(3), TW, mm(2.2), 700);
-  const task = d.task?.trim() || null;
-  const taskSize = task ? await fit(task, mm(2.6), TW, mm(2.1), 400) : 0;
-  const nameStep = Math.round(nameSize * 1.22);
-  const GAP_POS = mm(2.2);
-  const GAP_TASK = mm(1.5);
-  const textH = nameSize * 0.8 + (nameLines.length - 1) * nameStep + GAP_POS + posSize + (task ? GAP_TASK + taskSize : 0);
+  const titleAr = (d.titleAr ?? d.task ?? d.position).trim();
+  const arSize = await fit(titleAr, u(0.046), u(0.84), u(0.034), 400);
+  const titleEn = d.titleEn?.trim() || null;
+  const enSize = titleEn ? await fit(titleEn, u(0.041), u(0.84), u(0.03), 400) : 0;
 
-  const idSize = mm(2.8);
-  const idBase = H - mm(4.8);
-  const idTop = idBase - idSize * 0.75;
-  // الكلامُ متمركزٌ بين نهاية الشريط وسطر الرقم فتمتلئ الكتلةُ قصُر الكلامُ أو طال — ويعلو للاسم الطويل حتى لا يبلغ الرقم
-  const zoneEnd = idTop - mm(3);
-  const start =
-    textH <= zoneEnd - stripBottom
-      ? stripBottom + (zoneEnd - stripBottom - textH) / 2
-      : Math.max(blockTop + mm(3), zoneEnd - textH);
-  let y = Math.round(start + nameSize * 0.8);
-  let text = "";
-  for (const line of nameLines) {
-    text += t(line, RX, y, nameSize, BRAND.beige, { weight: HERO });
-    y += nameStep;
-  }
-  y += -nameStep + GAP_POS + posSize;
-  text += t(d.position, RX, y, posSize, BRAND.beige, { weight: 700 });
-  if (task) {
-    y += GAP_TASK + taskSize;
-    text += t(task, RX, y, taskSize, BRAND.beige);
-  }
-  // العمودُ من أعلى الاسم إلى آخر سطرٍ في الكتلة
-  const barTop = Math.round(start - mm(0.2));
-  const barBottom = Math.round(y + taskSize * 0.25);
-  text += `<rect x="${barX}" y="${barTop}" width="${barW}" height="${barBottom - barTop}" rx="${barW / 2}" fill="${tint}"/>`;
-  if (d.employeeId) {
-    text += t(d.employeeId, RX, Math.round(idBase), idSize, BRAND.beige, { weight: 700, ltr: true, anchor: "right", font: LATIN });
-  }
+  let text = t(shown, W / 2, u(1.12), nameSize, BRAND.beige, { anchor: "middle", weight: 700 });
+  text += t(titleAr, W / 2, u(1.215), arSize, BRAND.beige, { anchor: "middle" });
+  if (titleEn) text += t(titleEn, W / 2, u(1.278), enSize, BRAND.beige, { anchor: "middle", ltr: true });
+  if (d.employeeId) text += t(d.employeeId, W / 2, u(titleEn ? 1.36 : 1.33), u(0.034), BRAND.mahogany, { anchor: "middle", ltr: true, font: LATIN, weight: 400 });
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}">
-  <defs><clipPath id="blk"><rect x="0" y="${blockTop}" width="${W}" height="${H - blockTop}"/></clipPath></defs>
-  <rect width="${W}" height="${H}" fill="${page}"/>
-  <rect y="${blockTop}" width="${W}" height="${H - blockTop}" fill="${block}"/>
-  ${faint}
-  <rect x="${stripX}" y="0" width="${stripW}" height="${stripBottom}" fill="${strip}"${stripEdge ? ` stroke="${stripEdge}" stroke-width="${mm(0.3)}"` : ""}/>
-  ${stripLabel}
-  <image href="${logoUri("on-beige")}" x="${PX}" y="${Math.round((PY - pad - logoH) / 2)}" width="${logoW}" height="${logoH}"/>
-  <rect x="${PX - pad}" y="${PY - pad}" width="${PW + 2 * pad}" height="${PH + 2 * pad}" fill="${page}" stroke="${frame}" stroke-width="${mm(0.25)}"/>
+  <defs><clipPath id="pebble"><path d="${path}"/></clipPath></defs>
+  <rect width="${W}" height="${H}" fill="${bg}"/>
+  ${logo}
+  <path d="${path}" fill="${fill}"/>
   ${portrait}
+  ${ring ? `<path d="${path}" fill="none" stroke="${ring}" stroke-width="${u(0.008)}"/>` : ""}
   ${text}
+  ${patternStrip(W, u(1.47))}
 </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
-/** **الظهر:** Temptress كاملاً، والشعارُ الكاملُ في منتصفه، و«موهبة» كبيرةٌ خافتةٌ يطلع نصفُها من الحافة السفلى */
+/** **الظهر:** Temptress كاملاً، والشعارُ الكاملُ في منتصفه، وشريطُ نمط «موهبة» أسفله — كالتصميم المعتمد */
 export async function renderBusinessCardReverse(): Promise<Buffer> {
   ensureFonts();
   const W = mm(BIZ_MM.w);
   const H = mm(BIZ_MM.h);
-  const logoW = mm(42);
+  const logoW = Math.round(W * 0.79);
   const logoH = Math.round(logoW * LOGO_RATIO);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}">
   <rect width="${W}" height="${H}" fill="${BRAND.temptress}"/>
-  ${motifAt("talent", BRAND.beige, W / 2, H, mm(27), 0.08)}
-  <image href="${logoUri("on-temptress")}" x="${Math.round((W - logoW) / 2)}" y="${Math.round(H / 2 - logoH / 2)}" width="${logoW}" height="${logoH}"/>
+  <image href="${logoUri("on-temptress")}" x="${Math.round((W - logoW) / 2)}" y="${Math.round(H * 0.47 - logoH / 2)}" width="${logoW}" height="${logoH}"/>
+  ${patternStrip(W, Math.round(W * 1.47))}
 </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }

@@ -34,7 +34,8 @@ export function businessCardVersion(parts: {
   employeeNo?: number | null;
 }): string {
   return cardFingerprint([
-    "biz1",
+    // biz2: تصميمُ ديسمبر ٢٠٢٦ (الحصاةُ بلون القسم، الاسمُ مطوَّلاً، المنصبُ بالعربية والإنجليزية) — يُجدّد كلَّ الروابط المخزَّنة
+    "biz2",
     parts.fullName,
     parts.jobTitle,
     parts.role,
@@ -85,10 +86,13 @@ export async function businessCardData(
   const deptName = row.department?.name ?? null;
   const colorHex = row.department ? departmentColor(row.department) : null;
   const position = roleTitle(row.role, row.gender as never, row.role === "department_admin" ? deptName : null);
+  const task = taskBeyondPosition(row.jobTitle, position);
   const data: BusinessCardData = {
     fullName: row.fullName,
     position,
-    task: taskBeyondPosition(row.jobTitle, position),
+    task,
+    titleAr: cardTitleAr(row.role, position, task, deptName),
+    titleEn: cardTitleEn(row.role, deptName),
     departmentName: deptName,
     colorHex,
     photo: avatarBytes(row.avatarData) ?? defaultPortrait(row.gender),
@@ -159,4 +163,46 @@ export async function businessCardAttachments(
   if (!full) return null;
   const inline = await sharp(full.content).resize({ width: CARD_INLINE_WIDTH * 2 }).png({ compressionLevel: 9 }).toBuffer();
   return [full, { filename: `inline-${full.filename}`, content: inline, contentId: CARD_CONTENT_ID }];
+}
+
+/** **السطرُ العربي في البطاقة:** للقيادة منصبُها الرسمي («قائد قسم التقنية»، «الرئيس التنفيذي») — وللعضو مسمّاه إن سجّله،
+ *  وإلا «عضو قسم التقنية» (فلا يبقى «عضو» وحدها بلا قسم). */
+export function cardTitleAr(role: string, position: string, task: string | null, deptName: string | null): string {
+  if (role !== "member") return position;
+  if (task) return task;
+  const dept = deptName?.trim();
+  if (!dept || dept === "الإدارة العليا") return position;
+  return /^(قسم|إدارة|فريق|وحدة|لجنة)\s/.test(dept) ? `${position} ${dept}` : `${position} قسم ${dept}`;
+}
+
+/** أسماءُ الأقسام الرسمية بالإنجليزية — للبطاقة وحدها (لا حقلَ إنجليزيَّ للقسم في السجلّ) */
+const DEPT_EN: Record<string, string> = {
+  "التسويق": "Marketing",
+  "التقنية": "Technology",
+  "الموارد البشرية": "Human Resources",
+  "الإدارة العليا": "Senior Administration",
+};
+function deptEn(name: string | null): string | null {
+  const n = name?.trim().replace(/^قسم\s+/, "");
+  return (n && DEPT_EN[n]) || null;
+}
+
+/** **السطرُ الإنجليزي في البطاقة** — من الدور («Founder»، «Chief Executive Officer» كما في التصميم المعتمد)، والقسمُ
+ *  بالإنجليزية إن عُرف؛ وإلا المسمّى العامّ للدور. لا يُترجَم مسمّى العضو الحرّ آلياً. */
+export function cardTitleEn(role: string, deptName: string | null): string | null {
+  const en = deptEn(deptName);
+  switch (role) {
+    case "super_admin":
+      return "Founder";
+    case "executive":
+      return "Chief Executive Officer";
+    case "operations_officer":
+      return "Operations Officer";
+    case "department_admin":
+      return en && en !== "Senior Administration" ? `Head of ${en}` : "Department Head";
+    case "member":
+      return en && en !== "Senior Administration" ? `${en} Team` : "Team Member";
+    default:
+      return null;
+  }
 }
