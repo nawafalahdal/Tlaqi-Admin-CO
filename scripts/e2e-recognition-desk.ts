@@ -160,17 +160,19 @@ async function signIn(email: string) {
     const ops = await prisma.user.create({ data: { fullName: "مسؤول تشغيل (فحص)", email: `${TAG}-ops@example.test`, passwordHash: hash, role: "operations_officer", isActive: true } });
     const dl = await prisma.user.create({ data: { fullName: "قائد قسم (فحص)", email: `${TAG}-dl@example.test`, passwordHash: hash, role: "department_admin", departmentId: dept.id, isActive: true } });
     const opsCookie = await signIn(ops.email);
-    const page = (await (await fetch(`${BASE}/admin/welcome-cards?tab=certificates&q=${encodeURIComponent(TAG.slice(-5))}`, { headers: { cookie: opsCookie } })).text()).replaceAll("<!-- -->", "");
+    const page = (await (await fetch(`${BASE}/admin/people?view=welcome&tab=certificates&q=${encodeURIComponent(TAG.slice(-5))}`, { headers: { cookie: opsCookie } })).text()).replaceAll("<!-- -->", "");
     chk("مسؤول التشغيل يرى «الترحيب والتكريم» وتبويب الشهادات", page.includes("الترحيب والتكريم") && page.includes("شهادة التقدير — ثلاثة أشهر") && page.includes("شهادة الشكر والخبرة — ختام التجربة"));
     chk("ويرى زرّ الإصدار المبكر لمن لم يحن موعده", page.includes("إصدار مبكر") || page.includes("عرض الشهادة"));
     const home = (await (await fetch(`${BASE}/admin`, { headers: { cookie: opsCookie } })).text());
-    chk("والقائمة باسمها الجديد", home.includes("الترحيب والتكريم") && !home.includes(">بطاقات الانضمام<"));
+    // «الترحيب والتكريم» تبويبٌ في «الأعضاء» منذ توحيد صفحات الأشخاص (لا بندٌ مستقلّ في القائمة)، والاسمُ القديم لا يعود
+    // إلى القائمة (وهو اسمُ التبويب الداخلي للبطاقات داخل الصفحة — مقصود)
+    chk("والتبويب باسمه الجديد، والقائمةُ بلا الاسم القديم", page.includes("الترحيب والتكريم") && !home.includes(">بطاقات الانضمام<"));
     const dlCookie = await signIn(dl.email);
-    const dlRes = await fetch(`${BASE}/admin/welcome-cards?tab=certificates`, { headers: { cookie: dlCookie }, redirect: "manual" });
+    const dlRes = await fetch(`${BASE}/admin/people?view=welcome&tab=certificates`, { headers: { cookie: dlCookie }, redirect: "manual" });
     const dlHtml = dlRes.status === 200 ? await dlRes.text() : "";
     chk("وقائد القسم لا يصل الصفحة", dlRes.status !== 200 || !dlHtml.includes("شهادة التقدير — ثلاثة أشهر"), `status ${dlRes.status}`);
     const ex = await prisma.user.create({ data: { fullName: "رئيس تنفيذي (فحص)", email: `${TAG}-ex@example.test`, passwordHash: hash, role: "executive", isActive: true } });
-    const exPage = (await (await fetch(`${BASE}/admin/welcome-cards?tab=certificates&q=${encodeURIComponent(TAG.slice(-5))}`, { headers: { cookie: await signIn(ex.email) } })).text()).replaceAll("<!-- -->", "");
+    const exPage = (await (await fetch(`${BASE}/admin/people?view=welcome&tab=certificates&q=${encodeURIComponent(TAG.slice(-5))}`, { headers: { cookie: await signIn(ex.email) } })).text()).replaceAll("<!-- -->", "");
     chk("والرئيس التنفيذي يرى في الشهادات مسؤولَ التشغيل لا الأعضاء", exPage.includes(opsRow.fullName) && !exPage.includes(due.fullName) && !exPage.includes(lead.fullName));
     const opsPage2 = page;
     chk("ومسؤول التشغيل يرى القائد والأعضاء لا صفَّ مسؤول التشغيل", opsPage2.includes(lead.fullName) && opsPage2.includes(due.fullName) && !opsPage2.includes(opsRow.fullName));

@@ -12,6 +12,20 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   agentRules: false,
 
+  /** **صفحاتٌ انتقلت إلى تبويبات** («الأعضاء» و«التذاكر») — تحويلُ HTTP حقيقي (307) قبل أي تصيير.
+   *  كانت صفحاتُها تستدعي `redirect()` داخل تخطيطٍ له `loading.tsx`، فيصل التحويلُ داخل بثٍّ بحالة ٢٠٠ ويُنفَّذ في المتصفح
+   *  بعد تحميل الصفحة: قفزةٌ إضافية لكل رابطٍ قديم (بريدٌ أُرسل، تذكرةٌ محفوظة)، ولا تحويلَ أصلاً لعميلٍ بلا JavaScript.
+   *  والمعاملاتُ (`?tab=…&q=…`) تُمرَّر إلى الوجهة كما هي. والصفحاتُ الفرعية (`/admin/onboarding/[id]`) باقيةٌ في مكانها. */
+  async redirects() {
+    return [
+      { source: "/admin/welcome-cards", destination: "/admin/people?view=welcome", permanent: false },
+      { source: "/admin/invites", destination: "/admin/people?view=invites", permanent: false },
+      { source: "/admin/terminations", destination: "/admin/people?view=terminations", permanent: false },
+      { source: "/admin/onboarding", destination: "/admin/people?view=onboarding", permanent: false },
+      { source: "/admin/approvals", destination: "/admin/tickets?view=approvals", permanent: false },
+    ];
+  },
+
   /** ملفّان يُقرآن من القرص داخل دالّة بلا حالة، فلا يَستنتجهما التتبّع.
    *
    *  Next يحزم ما يراه في `import`. ومسار اللوحة الترحيبية يقرأ ملفّين

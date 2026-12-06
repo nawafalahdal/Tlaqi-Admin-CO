@@ -88,7 +88,7 @@ export function MemberRoster({
               ) : canIssueCertificates ? (
                 // الشهادةُ تصدر من مكانٍ واحد بالسلسلة: «الترحيب والتكريم»
                 <Link
-                  href={`/admin/welcome-cards?tab=certificates&q=${encodeURIComponent(m.fullName)}`}
+                  href={`/admin/people?view=welcome&tab=certificates&q=${encodeURIComponent(m.fullName)}`}
                   className="inline-flex min-h-9 items-center rounded-xl px-3 text-xs font-semibold underline underline-offset-2"
                 >
                   {t.memberRoster.certificateFromDesk}

@@ -13,7 +13,6 @@ import {
   decideDepartmentRequest,
 } from "@/lib/departments";
 import { decideCommittee } from "@/lib/committees";
-import { prisma } from "@/lib/prisma";
 import { appendMemberEvent } from "@/lib/googleSheets";
 import { safeErrorMessage } from "@/lib/safeError";
 

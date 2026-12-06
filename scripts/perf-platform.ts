@@ -142,7 +142,7 @@ async function measure(label: string, cookie: string, paths: string[]) {
 async function http() {
   const ceo = await signIn(`ceo${DOMAIN}`);
   const lead = await signIn(`lead${DOMAIN}`);
-  await measure("CEO", ceo, ["/admin", "/admin/people", "/admin/tickets", "/admin/approvals", "/admin/execution", "/admin/execution/goals", "/admin/departments", "/admin/reports", "/structure", "/notifications", "/calendar", "/plans", "/marketing", "/marketing/campaigns"]);
+  await measure("CEO", ceo, ["/admin", "/admin/people", "/admin/tickets", "/admin/tickets?view=approvals", "/admin/execution", "/admin/execution/goals", "/admin/departments", "/admin/reports", "/structure", "/notifications", "/calendar", "/plans", "/marketing", "/marketing/campaigns"]);
   await measure("LEAD", lead, ["/admin", `/admin/departments/${SLUG}`, "/admin/execution", "/admin/tickets", "/structure"]);
 }
 

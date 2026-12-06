@@ -206,6 +206,35 @@ function report(title: string, count: number, sample: string[], remedy: string) 
   const staleProposals = await prisma.committeeProposal.count({ where: { status: "pending", createdAt: { lt: new Date(now - 14 * 86_400_000) } } });
   report("اقتراحاتُ عضويةٍ معلّقةٌ أكثر من أسبوعين", staleProposals, [], "قائدُ القسم يقرّرها من تبويب الأعضاء");
 
+  // ── روابطُ بلا قيدٍ في القاعدة (معرّفٌ مخزَّن بلا `@relation`): لا يحرسها مفتاحٌ أجنبي، فتُفحص هنا —
+  //    معرّفٌ يشير إلى سجلٍّ لم يعد موجوداً يعني رابطاً مكسوراً في الواجهة (تذكرةٌ تقود إلى مهمةٍ محذوفة…)
+  async function dangling(title: string, refs: (string | null)[], exists: (ids: string[]) => Promise<{ id: string }[]>, remedy: string) {
+    const ids = [...new Set(refs.filter((r): r is string => !!r))];
+    const found = ids.length ? new Set((await exists(ids)).map((r) => r.id)) : new Set<string>();
+    const missing = ids.filter((id) => !found.has(id));
+    report(title, missing.length, missing.map((id) => `${id.slice(0, 8)}…`), remedy);
+  }
+  const ticketLinks = await prisma.ticket.findMany({
+    where: { OR: [{ convertedTaskId: { not: null } }, { convertedGoalId: { not: null } }] },
+    select: { convertedTaskId: true, convertedGoalId: true },
+  });
+  await dangling("تذاكرُ محوَّلةٌ إلى مهمةٍ لم تعد موجودة", ticketLinks.map((t) => t.convertedTaskId), (ids) => prisma.planTask.findMany({ where: { id: { in: ids } }, select: { id: true } }), "يُفرَّغ الرابطُ من التذكرة أو تُعاد المهمة — لا يُحذف شيء آلياً");
+  await dangling("تذاكرُ محوَّلةٌ إلى هدفٍ لم يعد موجوداً", ticketLinks.map((t) => t.convertedGoalId), (ids) => prisma.strategicGoal.findMany({ where: { id: { in: ids } }, select: { id: true } }), "يُفرَّغ الرابطُ من التذكرة");
+  const taskLinks = await prisma.planTask.findMany({
+    where: { OR: [{ supersededById: { not: null } }, { carriedFromPeriodId: { not: null } }] },
+    select: { supersededById: true, carriedFromPeriodId: true },
+  });
+  await dangling("مهامّ تشير إلى بديلٍ لم يعد موجوداً", taskLinks.map((t) => t.supersededById), (ids) => prisma.planTask.findMany({ where: { id: { in: ids } }, select: { id: true } }), "سجلُّ الترحيل يُقرأ بالاسم المحفوظ؛ يُفرَّغ المعرّف");
+  await dangling("مهامّ مرحَّلةٌ من أسبوعٍ لم يعد موجوداً", taskLinks.map((t) => t.carriedFromPeriodId), (ids) => prisma.executionPeriod.findMany({ where: { id: { in: ids } }, select: { id: true } }), "يُفرَّغ المعرّف — عدّادُ الترحيل محفوظٌ في المهمة نفسها");
+  const assigned = await prisma.member.findMany({ where: { assignedAdminId: { not: null } }, select: { assignedAdminId: true } });
+  await dangling("أعضاءٌ مسنَدون إلى حسابٍ إداريٍّ محذوف", assigned.map((m) => m.assignedAdminId), (ids) => prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } }), "يُعاد الإسنادُ من صفحة القسم");
+  const organizers = await prisma.meetingConfig.findMany({ where: { organizerId: { not: null } }, select: { organizerId: true } });
+  await dangling("إعداداتُ اجتماعاتٍ منظّمُها حسابٌ محذوف", organizers.map((m) => m.organizerId), (ids) => prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } }), "يُختار منظّمٌ جديد من إعدادات الاجتماعات");
+  const grants = await prisma.assetAccessGrant.findMany({ select: { signatureId: true } });
+  await dangling("وصولٌ إلى أصلٍ بتوقيعٍ لم يعد موجوداً", grants.map((g) => g.signatureId), (ids) => prisma.agreementSignature.findMany({ where: { id: { in: ids } }, select: { id: true } }), "يُراجَع الوصول من «الاتفاقيات ← الأصول» ويُسحب أو يُعاد التوقيع");
+  const notices = await prisma.marketingNotice.findMany({ where: { campaignId: { not: null } }, select: { campaignId: true } });
+  await dangling("تنبيهاتُ تسويقٍ لحملةٍ لم تعد موجودة", notices.map((n) => n.campaignId), (ids) => prisma.marketingCampaign.findMany({ where: { id: { in: ids } }, select: { id: true } }), "تنبيهاتٌ قديمة — تُقرأ ولا تقود إلى شيء");
+
   console.log(lines.join("\n"));
   console.log(`\n${issues === 0 ? "سليم — لا ملاحظات" : `ملاحظات: ${issues}`} (قراءةٌ فقط — لم يُغيَّر شيء)`);
   await prisma.$disconnect();

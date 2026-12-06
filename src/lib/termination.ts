@@ -120,7 +120,7 @@ export async function submitTerminationRequest(opts: {
       assignmentLabel: created.assignmentLabel,
       reason,
       requestedEndDate: opts.requestedEndDate,
-      portalUrl: `${appBaseUrl()}/admin/terminations`,
+      portalUrl: `${appBaseUrl()}/admin/people?view=terminations`,
     });
   }
 

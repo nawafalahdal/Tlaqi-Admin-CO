@@ -245,7 +245,7 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
       tone: "warn",
       title: fmt(L.administrationTermTerminationRequests, terminationsToDecide),
       body: L.youCanApproveWith,
-      href: "/admin/terminations",
+      href: "/admin/people?view=terminations",
       cta: L.openThem,
     });
   }

@@ -67,7 +67,6 @@ async function signIn(email: string) {
   const code = departmentCode(dept);
   const track = await prisma.testTrack.findFirstOrThrow();
   const founder = await prisma.user.findFirstOrThrow({ where: { role: "super_admin" } });
-  const year = new Date().getFullYear();
 
   let n = 0;
   async function mkMember(o: { role?: "member" | "department_admin" | "operations_officer"; decidedDaysAgo: number; stepDown?: boolean; gender?: "male" | "female" }) {
@@ -292,7 +291,15 @@ async function signIn(email: string) {
     const hash = await hashPassword(PASS);
     const opsUser = await prisma.user.create({ data: { fullName: "مسؤول تشغيل (فحص)", email: `${TAG}-ops@example.test`, passwordHash: hash, role: "operations_officer", isActive: true } });
     const cookie = await signIn(opsUser.email);
-    const page = (await (await fetch(`${BASE}/admin/welcome-cards?tab=certificates&q=${encodeURIComponent(TAG.slice(-5))}`, { headers: { cookie } })).text()).replaceAll("<!-- -->", "");
+    // «الترحيب والتكريم» تبويبٌ في «الأعضاء»؛ والرابطُ القديم تحويلُ HTTP إليه بمعاملاته (`next.config.ts`)
+    const old = await fetch(`${BASE}/admin/welcome-cards?tab=certificates&q=abc`, { headers: { cookie }, redirect: "manual" });
+    const to = new URL(old.headers.get("location") ?? "/", BASE);
+    chk(
+      "HTTP: الرابطُ القديم «/admin/welcome-cards» تحويلٌ حقيقي إلى تبويبه بمعاملاته",
+      old.status === 307 && to.pathname === "/admin/people" && to.searchParams.get("view") === "welcome" && to.searchParams.get("tab") === "certificates" && to.searchParams.get("q") === "abc",
+      `${old.status} ${old.headers.get("location")}`
+    );
+    const page = (await (await fetch(`${BASE}/admin/people?view=welcome&tab=certificates&q=${encodeURIComponent(TAG.slice(-5))}`, { headers: { cookie } })).text()).replaceAll("<!-- -->", "");
     chk("HTTP: مسؤول التشغيل يرى «إصدار شهادة يدوياً» والسجل", page.includes("إصدار شهادة يدوياً") && page.includes("سجل الشهادات الصادرة"));
     chk("HTTP: والسجل يعرض أرقام شهاداته و«آلياً»", a1.ok && page.includes(a1.number) && page.includes("آلياً"));
     chk("HTTP: ولا يُعرض في النموذج من ليس في عهدته", !page.includes(opsMember.fullName));

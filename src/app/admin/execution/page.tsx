@@ -62,7 +62,6 @@ export default async function ExecutionPage() {
     lateMeetings,
     unresolved,
     departments,
-    plans,
     nextPlans,
     leaders,
   ] = await Promise.all([
@@ -80,14 +79,6 @@ export default async function ExecutionPage() {
       where: { ...OPEN_DEPARTMENT_WHERE, parentId: null },
       select: { id: true, name: true, colorHex: true },
       orderBy: { name: "asc" },
-    }),
-    prisma.weekPlan.findMany({
-      where: { periodId: current.id },
-      select: {
-        id: true,
-        state: true,
-        department: { select: { id: true, name: true, colorHex: true } },
-      },
     }),
     prisma.weekPlan.findMany({
       where: { periodId: next.id },
@@ -127,7 +118,7 @@ export default async function ExecutionPage() {
   return (
     <div className="min-h-screen bg-page">
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-7 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="page-shell">
         {/* الأفعالُ في رأس الصفحة، وكلٌّ مربوطٌ بإجراءٍ قائم: إنشاءُ الهدف
             (`createGoal`)، وإضافةُ المحطّة (صفحة الأهداف — `createMilestone`)،
             ومساحةُ المراجعة. والتقويمُ في القائمة الجانبية. */}

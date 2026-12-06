@@ -78,7 +78,7 @@ async function raiseResendRequest(opts: {
       `أُرسلت له حتى الآن ${target.welcomeEmailCount} بطاقة، ويبقى له إعادةٌ واحدة. ` +
       `تأكّد من بريده ثم أعِدها من صفحة «الترحيب والتكريم» (الإعادة لـ${resenderLabel}).`,
     // الوسمُ (`for=`) يربط التذكرة بصاحب البطاقة: تُغلَق آلياً حين تصله (`closeWelcomeWork`)
-    linkUrl: `${appBaseUrl()}/admin/welcome-cards?q=${encodeURIComponent(target.fullName)}&for=${opts.target.kind}:${opts.target.id}`,
+    linkUrl: `${appBaseUrl()}/admin/people?view=welcome&q=${encodeURIComponent(target.fullName)}&for=${opts.target.kind}:${opts.target.id}`,
   });
   revalidatePath("/admin/tickets");
   revalidatePath("/admin");
@@ -180,6 +180,7 @@ export async function issueCertificateAction(input: IssueInput) {
       { memberId: input.memberId, type: input.type, fields, early }
     );
     revalidatePath("/admin/welcome-cards");
+    revalidatePath("/admin/people");
     return res;
   } catch (err) {
     return { ok: false as const, reason: safeErrorMessage(err) };
@@ -199,6 +200,7 @@ export async function resendIssuedCertificateAction(certificateId: string): Prom
       certificateId
     );
     revalidatePath("/admin/welcome-cards");
+    revalidatePath("/admin/people");
     return { error: res.ok ? null : res.reason };
   } catch (err) {
     return { error: safeErrorMessage(err) };
@@ -226,6 +228,7 @@ export async function issueAppreciationDeskAction(
   try {
     const res = await issueAppreciation(memberId, { name: session.user.name ?? "—" });
     revalidatePath("/admin/welcome-cards");
+    revalidatePath("/admin/people");
     return { error: res.ok ? null : res.reason };
   } catch (err) {
     return { error: safeErrorMessage(err) };
@@ -247,6 +250,7 @@ export async function issueFinalCertificateDeskAction(memberId: string): Promise
   try {
     const res = await markCertificateShared(memberId, session.user.name ?? "—");
     revalidatePath("/admin/welcome-cards");
+    revalidatePath("/admin/people");
     revalidatePath("/admin/departments");
     return { error: res.ok ? null : res.reason };
   } catch (err) {

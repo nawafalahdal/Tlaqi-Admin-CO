@@ -42,6 +42,7 @@ export async function submitTerminationAction(
     revalidatePath("/member");
     revalidatePath("/admin/profile");
     revalidatePath("/admin/terminations");
+    revalidatePath("/admin/people");
     return { error: null };
   } catch (err) {
     return { error: safeErrorMessage(err) };
@@ -92,6 +93,7 @@ export async function decideTerminationAction(
     });
     if (!res.ok) return { error: res.reason };
     revalidatePath("/admin/terminations");
+    revalidatePath("/admin/people");
     revalidatePath("/admin");
     return { error: null };
   } catch (err) {

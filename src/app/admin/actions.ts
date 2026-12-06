@@ -13,7 +13,6 @@ import {
 } from "@/lib/workflow";
 import { getTrackForTarget } from "@/lib/testTracks";
 import { mayDecideCandidate } from "@/lib/candidateDecision";
-import type { InviteTargetRole } from "@prisma/client";
 import { safeErrorMessage } from "@/lib/safeError";
 import { correctMemberDate, sendWelcomeToMember } from "@/lib/founderActions";
 import { revalidatePath } from "next/cache";
@@ -176,14 +175,12 @@ export async function approveMemberAction(memberId: string) {
 export async function completeLeadershipPromotionAction(memberId: string) {
   const L = getDictionary(await getLocale()).rAdminActions;
   const session = await requireSession();
-  const member = await prisma.member.findUniqueOrThrow({
-    where: { id: memberId },
-    include: { invite: { select: { targetRole: true } } },
-  });
+  // `mayDecide` يجلب المرشّحَ نفسه ويرفض الغائب — فلا جلبَ ثانٍ هنا
   if (!(await mayDecide(session, memberId))) throw new Error(L.youAreNotAllowed);
   await completeLeadershipPromotion(memberId, session.user.name ?? undefined);
   revalidatePath("/admin");
   revalidatePath("/admin/approvals");
+  revalidatePath("/admin/tickets");
   revalidatePath("/admin/departments");
   revalidatePath("/structure");
 }
@@ -191,10 +188,7 @@ export async function completeLeadershipPromotionAction(memberId: string) {
 export async function rejectMemberAction(memberId: string) {
   const L = getDictionary(await getLocale()).rAdminActions;
   const session = await requireSession();
-  const member = await prisma.member.findUniqueOrThrow({
-    where: { id: memberId },
-    include: { invite: { select: { targetRole: true } } },
-  });
+  // `mayDecide` يجلب المرشّحَ نفسه ويرفض الغائب — فلا جلبَ ثانٍ هنا
   if (!(await mayDecide(session, memberId))) throw new Error(L.youAreNotAllowed);
   await rejectMember(memberId, decider(session));
   revalidatePath("/admin");

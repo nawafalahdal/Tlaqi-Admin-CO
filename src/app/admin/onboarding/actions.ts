@@ -21,6 +21,7 @@ export async function resolveOnboardingFollowUpAction(_prev: OnboardingActionSta
     const res = await resolveOnboardingFollowUp(a, String(formData.get("responseId") ?? ""), formData.get("note"));
     if (!res.ok) return { error: res.reason, ok: false };
     revalidatePath("/admin/onboarding", "layout");
+    revalidatePath("/admin/people");
     return { error: null, ok: true };
   } catch (err) {
     return { error: safeErrorMessage(err), ok: false };
@@ -35,6 +36,7 @@ export async function reopenOnboardingSurveyAction(_prev: OnboardingActionState,
     const res = await reopenOnboardingSurvey(a, String(formData.get("memberId") ?? ""), formData.get("reason"));
     if (!res.ok) return { error: res.reason, ok: false };
     revalidatePath("/admin/onboarding", "layout");
+    revalidatePath("/admin/people");
     return { error: null, ok: true };
   } catch (err) {
     return { error: safeErrorMessage(err), ok: false };
@@ -51,6 +53,7 @@ export async function enableMissedSurveysAction(_prev: OnboardingActionState): P
     const res = await stampMissedSurveys(a);
     if (!res.ok) return { error: res.reason, ok: false };
     revalidatePath("/admin/onboarding", "layout");
+    revalidatePath("/admin/people");
     return { error: null, ok: true };
   } catch (err) {
     return { error: safeErrorMessage(err), ok: false };
