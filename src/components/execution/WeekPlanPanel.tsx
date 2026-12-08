@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import {
   createTaskAction as createTaskAction__server,
-  submitPlanAction as submitPlanAction__server,
   setCapacityAction as setCapacityAction__server,
   ensurePlanAction as ensurePlanAction__server,
 } from "@/app/admin/execution/actions";
@@ -15,11 +14,10 @@ import type { themeFromColor } from "@/lib/brand";
 import { guardAction } from "@/lib/actionGuard";
 // فشلُ نقل الإجراء (نسخةٌ سابقة أو انقطاع) يُعاد خطأً في مكانه لا صفحةَ خطأ (`lib/actionGuard`)
 const createTaskAction = guardAction(createTaskAction__server);
-const submitPlanAction = guardAction(submitPlanAction__server);
 const setCapacityAction = guardAction(setCapacityAction__server);
 const ensurePlanAction = guardAction(ensurePlanAction__server);
 
-/** خطةُ أسبوعِ القسم — يبنيها قائدُه ويرفعها للاعتماد.
+/** خطةُ أسبوعِ القسم — يبنيها قائدُه وتسري فوراً: لا رفعَ ولا اعتمادَ تنفيذيّ (قرار المؤسس، ديسمبر ٢٠٢٦).
  *
  *  **والجديدُ والمُرحَّلُ مفصولان في العرض** كما هما مفصولان في الحساب:
  *  فمن يقرأ الخطة يعرف أن أسبوعه ليس ثلاثَ مهامٍّ جديدة، بل ثلاثاً
@@ -38,6 +36,7 @@ export function WeekPlanPanel({
   report,
   canPlan,
   canReview,
+  leadsDepartment = false,
   theme,
   title,
   readOnlyNote,
@@ -61,6 +60,8 @@ export function WeekPlanPanel({
   } | null;
   canPlan: boolean;
   canReview: boolean;
+  /** قائدُ هذا القسم: يُقفل مهامَّ خطته كلَّها (يتحقّق أو يردّ) ويُمدّد ويُسقط — `canManageTask` */
+  leadsDepartment?: boolean;
   theme: ReturnType<typeof themeFromColor>;
   title: string;
   /** يُعرَض حين تكون الخطةُ للقراءة فقط — الأسبوعُ لم يُفتَح بعد */
@@ -75,7 +76,8 @@ export function WeekPlanPanel({
 
   const carried = tasks.filter((t) => t.carryoverCount > 0);
   const fresh = tasks.filter((t) => t.carryoverCount === 0);
-  const writable = periodState === "open" || periodState === "reopened";
+  // كلُّ أسبوعٍ لم يُغلَق يُعمَل فيه (`periodIsWritable`)
+  const writable = periodState !== "closed";
 
   function run(fn: () => Promise<{ error: string | null; message?: string }>) {
     start(async () => {
@@ -91,31 +93,11 @@ export function WeekPlanPanel({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold">{title}</h2>
-        {plan && (
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-              plan.state === "approved"
-                ? "bg-emerald-100 text-emerald-900"
-                : plan.state === "submitted"
-                  ? "bg-amber-100 text-amber-900"
-                  : plan.state === "returned"
-                    ? "bg-red-50 text-red-700"
-                    : "bg-black/[0.06] text-black/60"
-            }`}
-          >
-            {L.planState[plan.state as keyof typeof L.planState] ?? L.planState.draft}
-          </span>
-        )}
       </div>
 
       {readOnlyNote && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
           {readOnlyNote}
-        </p>
-      )}
-      {plan?.decisionNote && (
-        <p className="rounded-lg bg-black/[0.03] px-3 py-2 text-xs leading-relaxed text-black/60">
-          {L.decisionNote.replace("{note}", plan.decisionNote)}
         </p>
       )}
 
@@ -200,7 +182,7 @@ export function WeekPlanPanel({
                   key={t.id}
                   task={t}
                   theme={theme}
-                  can={{ work: writable && canPlan, review: canReview, carryPlan: canPlan }}
+                  can={{ work: writable && canPlan, review: canReview || leadsDepartment, govern: canReview || leadsDepartment, carryPlan: canPlan }}
                 />
               ))}
             </div>
@@ -218,7 +200,7 @@ export function WeekPlanPanel({
                   key={t.id}
                   task={t}
                   theme={theme}
-                  can={{ work: writable && canPlan, review: canReview, carryPlan: false }}
+                  can={{ work: writable && canPlan, review: canReview || leadsDepartment, govern: canReview || leadsDepartment, carryPlan: false }}
                 />
               ))
             )}
@@ -240,15 +222,6 @@ export function WeekPlanPanel({
                   <Button theme={theme} variant="outline" onClick={() => setAdding(true)}>
                     {L.add}
                   </Button>
-                  {(plan.state === "draft" || plan.state === "returned") && (
-                    <Button
-                      theme={theme}
-                      disabled={pending}
-                      onClick={() => run(() => submitPlanAction(plan.id))}
-                    >
-                      {L.submit}
-                    </Button>
-                  )}
                 </div>
               )}
             </div>

@@ -89,8 +89,10 @@ export function TaskCard({
   can: {
     /** صاحبُها أو قائدُ قسمها: يُحدِّث الحالةَ ويَرفع التسليم */
     work: boolean;
-    /** المُراجِع: يتحقّق ويَردّ ويُمدِّد ويُسقِط */
+    /** من يُقفلها: يتحقّق من التسليم أو يردّه — قائدُ القسم لمهمّة عضوه، والرئيسُ التنفيذي لمهامّ القيادة */
     review: boolean;
+    /** تمديدُ الموعد المعتمَد وإسقاطُ الالتزام — للرئيس التنفيذي ومعه المؤسس (وإن غاب: كـ`review`) */
+    govern?: boolean;
     /** قائدُ القسم: يُقِرّ سببَ الترحيل وخطةَ تصحيحه */
     carryPlan: boolean;
   };
@@ -267,7 +269,7 @@ export function TaskCard({
             {L.review}
           </Button>
         )}
-        {can.review && !["waived", "cancelled", "superseded"].includes(task.execState) && (
+        {(can.govern ?? can.review) && !["waived", "cancelled", "superseded"].includes(task.execState) && (
           <>
             <Button
               theme={theme}

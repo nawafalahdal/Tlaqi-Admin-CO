@@ -366,6 +366,7 @@ model Department {
   objectives    DepartmentObjective[]
   weekPlans     WeekPlan[]
   planTasks     PlanTask[]
+  progressLocks DepartmentProgressLock[]
 
   /// «لجانُ هذا القسم» سؤالٌ يُسأل في كل قراءةٍ للوحة القسم وللهيكل.
   /// (كان الفهرسُ مكتوباً في ترحيلِ اللجان وحدَه ولم يُصرَّح به هنا،
@@ -1688,8 +1689,36 @@ model ExecutionPeriod {
   carriedIn  TaskCarryover[]   @relation("CarryTo")
   carriedOut TaskCarryover[]   @relation("CarryFrom")
   reviews    TaskReview[]
+  progressLocks DepartmentProgressLock[]
 
   @@index([state])
+}
+
+/// **تقدُّمُ القسم في خطة تلاقي العامة — كما أُقفل في اجتماع السبت** (قرار المؤسس، ديسمبر ٢٠٢٦).
+///
+/// النسبةُ الرسمية التي يراها الجميع: يقترحها النظامُ مما أقفله قائدُ القسم من مهامّ الخطة العامة، ويعتمدها مسؤولُ
+/// المتابعة والتشغيل في الاجتماع — أو يعدّلها بسببٍ مكتوب — ثم يُقفلها. صفٌّ لكل قسمٍ في كل أسبوع، والأسابيعُ سجلٌّ يُقرأ.
+/// والنسبةُ العامة متوسّطُ الأقسام بالتساوي: لا تبلغ ١٠٠٪ حتى يبلغها كلُّ قسم.
+model DepartmentProgressLock {
+  id           String          @id @default(cuid())
+  periodId     String
+  period       ExecutionPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  departmentId String
+  department   Department      @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  /// ما اقترحه النظامُ من المهامّ المُقفلة — `null`: لا مهامَّ مربوطةً بالخطة العامة بعد
+  suggestedPercent Int?
+  /// النسبةُ الرسمية المُقفلة (٠–١٠٠)
+  percent          Int
+  /// سببُ مخالفة المقترَح — إلزاميٌّ حين يخالفه
+  note             String?
+
+  lockedById   String?
+  lockedByName String
+  lockedAt     DateTime @default(now())
+
+  @@unique([periodId, departmentId])
+  @@index([departmentId, lockedAt])
 }
 
 /// خطةُ قسمٍ داخل فترة — بها تُرفَع التزاماتُ القسم وتُعتمَد

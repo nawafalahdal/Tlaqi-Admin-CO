@@ -49,6 +49,25 @@ export function isTaskOwner(session: Session, task: { ownerUserId: string | null
   );
 }
 
+/** **خطةُ القسم بيد قائده** (قرار المؤسس، ديسمبر ٢٠٢٦ — المهمّةُ شيءٌ والهدفُ شيء):
+ *
+ *  - الرئيسُ التنفيذيُّ يعتمد **خطةَ تلاقي العامة وتوجّهَها** وحدها (`goals.ts`)، ولا يعتمد خططَ الأقسام.
+ *  - **قائدُ القسم** يبني خطةَ قسمه على ذلك التوجّه، ويُسند المهامَّ لأعضائه، و**يُقفلها** (يتحقّق من التسليم أو يردّه)،
+ *    ويُقفل مهامَّه هو، ويُمدّد الموعدَ ويُسقط الالتزامَ ويُعيد الإسناد في خطة قسمه.
+ *  - **العضو** يُسلّم ما أُسند إليه — ولا يُقفل عملَه.
+ *  - والمؤسسُ والرئيسُ التنفيذيُّ يبقى لهما ذلك احتياطاً — لقسمٍ شغر مقعدُ قائده — لا مسؤوليةً عن خطة القسم.
+ *  والتقدّمُ الرسميُّ لكل قسمٍ يُقفَل في اجتماع السبت (`progressLock.ts`). */
+export function isDepartmentLead(session: Session, departmentId: string | null): boolean {
+  return session.user.role === "department_admin" && !!departmentId && session.user.departmentId === departmentId;
+}
+
+export function canVerifyTask(session: Session, task: { departmentId: string | null }): boolean {
+  return canReviewWork(session.user.role) || isDepartmentLead(session, task.departmentId);
+}
+
+/** تمديدُ الموعد وإسقاطُ الالتزام وإعادةُ الإسناد في خطة القسم: لقائده — والمؤسسُ والرئيسُ التنفيذيُّ احتياطاً */
+export const canManageTask = canVerifyTask;
+
 async function assertOwnerCanWork(
   session: Session,
   task: { periodId: string | null; ownerUserId: string | null; ownerMemberId: string | null }
@@ -111,13 +130,9 @@ export async function createTask(opts: {
   if (!canPlanDepartment(opts.session, plan.departmentId)) {
     return { ok: false, reason: "بناءُ خطة القسم لقائده — ومن يعلوه" };
   }
-  // **الخطةُ المعتمَدة لا تُزاد مهامَّ بلا قرار:** الزيادةُ بعد الاعتماد
-  // تُفرِغ الاعتمادَ من معناه — والمواصفةُ تُسمّيها تغييرَ نطاق.
-  if (plan.state === "approved" && !canReviewWork(opts.session.user.role)) {
-    return {
-      ok: false,
-      reason: "الخطةُ معتمَدة — إضافةُ مهمّةٍ إليها تغييرُ نطاقٍ يُقرّه التنفيذي",
-    };
+  // خطةُ القسم بيد قائده (قرار المؤسس، ديسمبر ٢٠٢٦): لا اعتمادَ تنفيذيٌّ لها، فلا قفلَ على الزيادة — إلا أسبوعاً أُغلق
+  if (plan.period.state === "closed") {
+    return { ok: false, reason: "هذا الأسبوع أُغلق — وما لم يكتمل فيه رُحِّل إلى الأسبوع التالي" };
   }
 
   const title = opts.title.trim();
@@ -318,7 +333,11 @@ export async function submitTaskWork(opts: {
 
   return {
     ok: true,
-    message: "رُفع تسليمُك للمراجعة — ولا يُحتسَب إنجازاً حتى يتحقّق منه التنفيذي",
+    // من يُقفلها (`canVerifyTask`): مهمّةُ العضو قائدُ قسمه، ومهامُّ القيادة الرئيسُ التنفيذي
+    message:
+      task.ownerMemberId && !task.ownerUserId
+        ? "رُفع تسليمُك — ولا يُحتسَب إنجازاً حتى يتحقّق منه قائدُ قسمك"
+        : "رُفع التسليم — ولا يُحتسَب إنجازاً حتى يُقفَل من خطة القسم",
   };
 }
 
@@ -332,9 +351,6 @@ export async function reviewTask(opts: {
   note?: string | null;
   session: Session;
 }): Promise<{ ok: true; message: string } | { ok: false; reason: string }> {
-  if (!canReviewWork(opts.session.user.role)) {
-    return { ok: false, reason: "التحقّقُ من الإنجاز للرئيس التنفيذي — ومعه المؤسس" };
-  }
   const task = await prisma.planTask.findUnique({
     where: { id: opts.taskId },
     select: {
@@ -342,15 +358,26 @@ export async function reviewTask(opts: {
       title: true,
       execState: true,
       periodId: true,
+      departmentId: true,
       ownerUserId: true,
       ownerMemberId: true,
+      ownerMember: { select: { email: true } },
       submissions: { orderBy: { submittedAt: "desc" }, take: 1, select: { id: true } },
     },
   });
   if (!task) return { ok: false, reason: "المهمّة غير موجودة" };
+  if (!canVerifyTask(opts.session, task)) {
+    return { ok: false, reason: "المهمّةُ يُقفلها قائدُ قسمها — والعضوُ يُسلّم ولا يُقفل" };
+  }
 
-  // من رفع العمل لا يَحكم عليه — ولو ملك التحقّق
-  if (task.ownerUserId && task.ownerUserId === opts.session.user.id) {
+  // من رفع العمل لا يَحكم عليه — إلا قائدُ القسم في مهامّه هو من خطة قسمه (قرار المؤسس: يُقفلها بنفسه، ويُحاسَب بنسبة
+  // قسمه في اجتماع السبت). وللقائد سجلُّ ترشّحٍ بالبريد نفسه، فيُقارَن بالبريد أيضاً
+  const selfByEmail =
+    !!task.ownerMember?.email &&
+    !!opts.session.user.email &&
+    task.ownerMember.email.trim().toLowerCase() === opts.session.user.email.trim().toLowerCase();
+  const self = (task.ownerUserId && task.ownerUserId === opts.session.user.id) || selfByEmail;
+  if (self && !isDepartmentLead(opts.session, task.departmentId)) {
     return {
       ok: false,
       reason: "لا يُصدّق أحدٌ على عمله — هذه مهمّتُك، فليُراجِعها غيرُك",
@@ -425,7 +452,8 @@ export async function reviewTask(opts: {
         taskTitle: task.title,
         reason: note ?? "—",
         dueLabel: owner ? countdownLabel(owner.dueAt) : "—",
-        taskUrl: `${process.env.APP_BASE_URL || "http://localhost:3000"}/admin/execution`,
+        // العضوُ يرى مهامَّه في مساحته («ما عليّ»)، والقيادةُ في «التنفيذ»
+        taskUrl: `${process.env.APP_BASE_URL || "http://localhost:3000"}${owner?.ownerMember && !owner?.ownerUser ? "/member" : "/admin/execution"}`,
       });
     }
   }
@@ -450,20 +478,16 @@ export async function changeTaskDeadline(opts: {
   reason: string;
   session: Session;
 }): Promise<{ ok: true; message: string } | { ok: false; reason: string }> {
-  if (!canReviewWork(opts.session.user.role)) {
-    return {
-      ok: false,
-      reason: "تمديدُ الموعد المعتمَد للرئيس التنفيذي — ومعه المؤسس. ويَطلبه قائدُ القسم بسببٍ مكتوب.",
-    };
+  const task = await prisma.planTask.findUnique({
+    where: { id: opts.taskId },
+    select: { id: true, dueAt: true, originalDueAt: true, title: true, departmentId: true },
+  });
+  if (!task) return { ok: false, reason: "المهمّة غير موجودة" };
+  if (!canManageTask(opts.session, task)) {
+    return { ok: false, reason: "تمديدُ الموعد لقائد القسم في خطة قسمه" };
   }
   const reason = opts.reason?.trim();
   if (!reason) return { ok: false, reason: "التمديدُ لا يقع بلا سببٍ مكتوب" };
-
-  const task = await prisma.planTask.findUnique({
-    where: { id: opts.taskId },
-    select: { id: true, dueAt: true, originalDueAt: true, title: true },
-  });
-  if (!task) return { ok: false, reason: "المهمّة غير موجودة" };
 
   await prisma.$transaction([
     prisma.planTask.update({
@@ -505,17 +529,16 @@ export async function waiveTask(opts: {
   supersededById?: string | null;
   session: Session;
 }): Promise<{ ok: true; message: string } | { ok: false; reason: string }> {
-  if (!canReviewWork(opts.session.user.role)) {
-    return { ok: false, reason: "إسقاطُ الالتزام للرئيس التنفيذي — ومعه المؤسس" };
+  const task = await prisma.planTask.findUnique({
+    where: { id: opts.taskId },
+    select: { id: true, title: true, execState: true, departmentId: true },
+  });
+  if (!task) return { ok: false, reason: "المهمّة غير موجودة" };
+  if (!canManageTask(opts.session, task)) {
+    return { ok: false, reason: "إسقاطُ الالتزام لقائد القسم في خطة قسمه" };
   }
   const reason = opts.reason?.trim();
   if (!reason) return { ok: false, reason: "لا يُسقَط التزامٌ بلا سببٍ مكتوب" };
-
-  const task = await prisma.planTask.findUnique({
-    where: { id: opts.taskId },
-    select: { id: true, title: true, execState: true },
-  });
-  if (!task) return { ok: false, reason: "المهمّة غير موجودة" };
   if (task.execState === "verified") {
     return { ok: false, reason: "المهمّةُ منجَزةٌ متحقَّقٌ منها — ولا تُسقَط بعد إنجازها" };
   }
@@ -571,9 +594,6 @@ export async function reassignTask(opts: {
   reason: string;
   session: Session;
 }): Promise<{ ok: true; message: string } | { ok: false; reason: string }> {
-  if (!canReviewWork(opts.session.user.role)) {
-    return { ok: false, reason: "نقلُ المسؤولية للرئيس التنفيذي — ومعه المؤسس" };
-  }
   const reason = opts.reason?.trim();
   if (!reason) return { ok: false, reason: "النقلُ لا يقع بلا سببٍ مكتوب" };
   if (!opts.ownerUserId && !opts.ownerMemberId) {
@@ -585,6 +605,19 @@ export async function reassignTask(opts: {
     select: { id: true, ownerUserId: true, ownerMemberId: true, departmentId: true },
   });
   if (!task) return { ok: false, reason: "المهمّة غير موجودة" };
+  if (!canReviewWork(opts.session.user.role)) {
+    // قائدُ القسم يُعيد الإسناد داخل قسمه وحده: لا ينقل المهمّةَ إلى قسمٍ آخر، ولا يُسندها لمن ليس فيه
+    if (!isDepartmentLead(opts.session, task.departmentId)) {
+      return { ok: false, reason: "إعادةُ الإسناد لقائد القسم في خطة قسمه" };
+    }
+    if (opts.departmentId && opts.departmentId !== task.departmentId) {
+      return { ok: false, reason: "نقلُ المهمّة إلى قسمٍ آخر للرئيس التنفيذي — ومعه المؤسس" };
+    }
+    const inDept = opts.ownerMemberId
+      ? (await prisma.member.count({ where: { id: opts.ownerMemberId, departmentId: task.departmentId } })) > 0
+      : (await prisma.user.count({ where: { id: opts.ownerUserId!, departmentId: task.departmentId } })) > 0;
+    if (!inDept) return { ok: false, reason: "يُسند القائدُ مهامَّ قسمه لأهل قسمه" };
+  }
 
   await prisma.$transaction([
     prisma.planTask.update({

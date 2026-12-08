@@ -27,6 +27,8 @@ import { getLocale, getDictionary } from "@/i18n/server";
 import { scheduleDueSweeps } from "@/lib/sweepThrottle";
 import { ROSTER_MEMBER_WHERE } from "@/lib/roster";
 import { approvedGoals, canApproveGoal } from "@/lib/goals";
+import { generalPlanProgress } from "@/lib/progressLock";
+import { GeneralPlanProgress } from "@/components/execution/GeneralPlanProgress";
 import { periodStartFor, stateLabel } from "@/lib/execution";
 import { calendarEntries, kindLabel } from "@/lib/orgCalendar";
 
@@ -118,6 +120,8 @@ export default async function AdminPage() {
   const t = dict.hub;
   const ta = dict.admin;
   const to = dict.overview;
+  const planL = dict.planProgress;
+  const plan = await generalPlanProgress();
   const n = (tpl: string, v: string | number) => tpl.replace("{n}", String(v));
   const theme = themeFromColor(SUPER_ADMIN_THEME.colorHex);
   const canPublish = canPublishAnnouncement(session.user.role);
@@ -192,6 +196,15 @@ export default async function AdminPage() {
             </Link>
           ))}
         </section>
+
+        {/* أين وصلنا من خطة تلاقي العامة — كما أُقفل في اجتماع السبت (`progressLock.ts`) */}
+        <Card className="p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-bold sm:text-lg">{planL.title}</h2>
+            <Link href="/admin/execution" className="text-xs font-bold" style={{ color: brandInk(theme) }}>{to.openExecution}</Link>
+          </div>
+          <GeneralPlanProgress data={plan} L={planL} />
+        </Card>
 
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           <TicketBoard data={board} theme={theme} />

@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { firstName as firstNameOf } from "@/lib/personName";
 import { prisma } from "@/lib/prisma";
 import { approvedGoals } from "@/lib/goals";
-import { goalProgress } from "@/lib/progress";
+import { generalPlanProgress } from "@/lib/progressLock";
+import { GeneralPlanProgress } from "@/components/execution/GeneralPlanProgress";
 import { announcementsForSession } from "@/lib/announcements";
 import { calendarEntries, monthGrid, todayKey, MONTH_NAMES } from "@/lib/orgCalendar";
 import { OPEN_DEPARTMENT_WHERE } from "@/lib/committees";
@@ -74,12 +75,15 @@ export async function WorkspaceOverview({
 }) {
   const locale = await getLocale();
   const w = getDictionary(locale).workspace;
+  const PL = getDictionary(locale).planProgress;
   const now = new Date();
   const grid = monthGrid(now);
   const horizon = new Date(now.getTime() + 45 * 86_400_000);
 
-  const [goals, announcements, monthEntries, ahead, departments] = await Promise.all([
+  const [goals, plan, announcements, monthEntries, ahead, departments] = await Promise.all([
     approvedGoals(),
+    // أين وصلنا من الخطة العامة — كما أُقفل في اجتماع السبت، يراه الجميعُ بالأرقام نفسها
+    generalPlanProgress(),
     announcementsForSession(session, 3),
     calendarEntries({ session, from: grid.from, to: grid.to, locale }),
     calendarEntries({ session, from: now, to: horizon, locale }),
@@ -99,8 +103,6 @@ export async function WorkspaceOverview({
 
   // الهدفُ «القادم»: أقربُ موعدٍ لم يَحِن من المعتمَدة، وإلا فأوّلُها أولويةً
   const upcoming = goals.filter((g) => g.dueDate >= now).sort((a, b) => +a.dueDate - +b.dueDate)[0] ?? goals[0] ?? null;
-  const progress = upcoming ? await goalProgress(upcoming.id) : null;
-  const pct = progress?.verifiedPercent ?? null;
 
   const meetings = ahead.filter((e) => e.kind === "meeting").slice(0, 3);
   const days = new Set(monthEntries.map((e) => e.date));
@@ -137,19 +139,11 @@ export async function WorkspaceOverview({
               {upcoming.description && (
                 <p className="mt-3 max-w-xl text-sm leading-7 ws-hero__muted">{upcoming.description}</p>
               )}
-              <div className="mt-6 flex flex-wrap items-end gap-6">
-                <div className="min-w-56 flex-1 sm:flex-none">
-                  <div className="mb-2 flex items-center justify-between gap-10 text-xs ws-hero__muted">
-                    <span>{w.verified}</span>
-                    <strong className="ws-hero__strong">{pct === null ? "—" : `${pct}%`}</strong>
-                  </div>
-                  <div className="h-2 w-full rounded-full ws-hero__track sm:w-56" role="progressbar" aria-valuenow={pct ?? 0} aria-valuemin={0} aria-valuemax={100} aria-label={w.verified}>
-                    <div className="h-full rounded-full" style={{ width: `${pct ?? 0}%`, background: "#d86b2f" }} />
-                  </div>
-                  <p className="mt-2 text-[11px] ws-hero__faint">
-                    {pct === null ? w.noEligible : w.dueOn.replace("{date}", formatDate(upcoming.dueDate))}
-                  </p>
-                </div>
+              <div className="mt-6">
+                <GeneralPlanProgress data={plan} L={PL} tone="dark" />
+              </div>
+              <div className="mt-5 flex flex-wrap items-center gap-4">
+                <p className="text-[11px] ws-hero__faint">{w.dueOn.replace("{date}", formatDate(upcoming.dueDate))}</p>
                 {/* صفحةُ الأهداف للإداريين — العضو تردّه، فلا يُعرض له رابطٌ مردود */}
                 {session.user.role !== "member" && (
                   <Link href="/admin/execution/goals" className="ws-hero__btn">

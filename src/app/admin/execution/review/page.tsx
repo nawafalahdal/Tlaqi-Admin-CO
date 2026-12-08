@@ -8,7 +8,10 @@ import { Card } from "@/components/ui";
 import { BackButton } from "@/components/BackButton";
 import { formatDate } from "@/lib/format";
 import { goalWeekSummary } from "@/lib/goalReview";
-import { canGovernPeriod, currentAndNextPeriod, stateLabel } from "@/lib/execution";
+import { canGovernPeriod, canRunWeeklyMeeting, currentAndNextPeriod, stateLabel } from "@/lib/execution";
+import { generalPlanProgress, suggestedProgress, workingDepartments } from "@/lib/progressLock";
+import { GeneralPlanProgress } from "@/components/execution/GeneralPlanProgress";
+import { ProgressLockPanel } from "./ProgressLockPanel";
 import { assembleAgenda, meetingSettings } from "@/lib/reviewMeeting";
 import { periodProgress } from "@/lib/progress";
 import { periodTasks } from "@/lib/executionViews";
@@ -33,10 +36,41 @@ export default async function ReviewPage() {
   const L = getDictionary(locale).rReviewPage;
   const session = await auth();
   if (!session) redirect("/login");
-  if (!canGovernPeriod(session.user.role)) redirect("/admin");
+  // اجتماعُ السبت لمسؤول المتابعة والتشغيل — ومعه المؤسسُ والرئيسُ التنفيذي (`canRunWeeklyMeeting`). وقفلُ المهامّ هنا
+  // احتياطٌ للمؤسس والرئيس التنفيذي وحدهما (`canVerifyTask`): مسؤولُ المتابعة يرى ويُقفل التقدّم، ولا يُقفل مهامَّ الأقسام
+  if (!canRunWeeklyMeeting(session.user.role)) redirect("/admin");
+  const canCloseTasks = canGovernPeriod(session.user.role);
 
   const theme = themeFromColor(SUPER_ADMIN_THEME.colorHex);
-  const { next } = await currentAndNextPeriod();
+  const { current, next } = await currentAndNextPeriod();
+  const PL = getDictionary(locale).planProgress;
+  const depts = await workingDepartments();
+  const [plan, suggestions, locks] = await Promise.all([
+    generalPlanProgress(),
+    suggestedProgress(depts.map((d) => d.id)),
+    prisma.departmentProgressLock.findMany({
+      where: { departmentId: { in: depts.map((d) => d.id) } },
+      orderBy: { lockedAt: "desc" },
+      select: { departmentId: true, periodId: true, percent: true, note: true },
+      take: depts.length * 4,
+    }),
+  ]);
+  const lockRows = depts.map((d) => {
+    const s = suggestions.get(d.id);
+    const thisWeek = locks.find((l) => l.departmentId === d.id && l.periodId === current.id) ?? null;
+    const before = locks.find((l) => l.departmentId === d.id && l.periodId !== current.id) ?? null;
+    return {
+      id: d.id,
+      name: d.name,
+      colorHex: d.colorHex,
+      suggested: s?.percent ?? null,
+      verifiedTasks: s?.verifiedTasks ?? 0,
+      eligibleTasks: s?.eligibleTasks ?? 0,
+      lockedThisWeek: thisWeek?.percent ?? null,
+      lockedNote: thisWeek?.note ?? null,
+      lastLocked: before?.percent ?? null,
+    };
+  });
 
   const [agenda, settings] = await Promise.all([assembleAgenda(next.id), meetingSettings()]);
   if (!agenda) redirect("/admin/execution");
@@ -86,6 +120,17 @@ export default async function ReviewPage() {
             </p>
           )}
         </div>
+
+        {/* ── أين وصلنا من الخطة العامة، وقفلُ تقدّم هذا الأسبوع */}
+        <section className="grid gap-4 lg:grid-cols-2">
+          <Card className="p-4 sm:p-5">
+            <h2 className="mb-3 text-base font-bold">{PL.title}</h2>
+            <GeneralPlanProgress data={plan} L={PL} />
+          </Card>
+          <Card className="p-4 sm:p-5">
+            <ProgressLockPanel rows={lockRows} theme={theme} />
+          </Card>
+        </section>
 
         {/* ── الأجندة: مراحلُها تُعلَّم صراحةً */}
         <section>
@@ -168,12 +213,7 @@ export default async function ReviewPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {submitted.map((t) => (
-                <TaskCard
-                  key={t.id}
-                  task={t}
-                  theme={theme}
-                  can={{ work: false, review: true, carryPlan: false }}
-                />
+                <TaskCard key={t.id} task={t} theme={theme} can={{ work: false, review: canCloseTasks, carryPlan: false }} />
               ))}
             </div>
           )}
@@ -193,7 +233,7 @@ export default async function ReviewPage() {
                   key={t.id}
                   task={t}
                   theme={theme}
-                  can={{ work: false, review: true, carryPlan: false }}
+                  can={{ work: false, review: canCloseTasks, carryPlan: false }}
                 />
               ))}
             </div>

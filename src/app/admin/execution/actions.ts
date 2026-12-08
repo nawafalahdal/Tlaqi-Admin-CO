@@ -663,3 +663,27 @@ export async function createGoalWizardAction(input: {
     return { ok: false, error: safeErrorMessage(err) };
   }
 }
+
+/** **قفلُ تقدّم الأسبوع في اجتماع السبت** — لمسؤول المتابعة والتشغيل (ومعه المؤسس والرئيس التنفيذي): نسبةُ كل قسمٍ في
+ *  الخطة العامة كما اتُّفق عليها، والمخالفُ للمقترَح بسببه (`lockWeekProgress`) */
+export async function lockWeekProgressAction(entries: unknown): Promise<Res> {
+  try {
+    if (!Array.isArray(entries) || entries.length === 0 || entries.length > 50) return { error: "لا أقسامَ في القفل" };
+    const clean = entries.map((e) => {
+      const r = (e ?? {}) as Record<string, unknown>;
+      return {
+        departmentId: typeof r.departmentId === "string" ? r.departmentId : "",
+        percent: typeof r.percent === "number" ? r.percent : Number.NaN,
+        note: typeof r.note === "string" ? r.note.slice(0, 500) : null,
+      };
+    });
+    const { lockWeekProgress } = await import("@/lib/progressLock");
+    const res = await lockWeekProgress({ entries: clean, session: await need() });
+    if (!res.ok) return { error: res.reason };
+    refresh();
+    revalidatePath("/admin/operations");
+    return { error: null, message: res.message };
+  } catch (err) {
+    return { error: safeErrorMessage(err) };
+  }
+}

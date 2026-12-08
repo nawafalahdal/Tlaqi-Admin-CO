@@ -155,7 +155,8 @@ function sess(role: string, id: string, name: string, departmentId: string | nul
       locked = true;
       lockMsg = e instanceof Error ? e.message : "";
     }
-    chk("١٥ · ولا يُكتَب فيها — والقفلُ في الخادم لا بإخفاء زرّ", locked, lockMsg);
+    // قرار المؤسس (ديسمبر ٢٠٢٦): لا إذنَ فتحٍ للأسبوع — خطةُ القسم بيد قائده، وكلُّ أسبوعٍ لم يُغلَق يُعمَل فيه
+    chk("١٥ · وكلُّ أسبوعٍ لم يُغلَق يُكتَب فيه — لا إذنَ فتحٍ ينتظره أحد", !locked, lockMsg);
     chk(
       "ولا قفزةَ في آلة الحالة: من البناء إلى الفتح مباشرةً مرفوضة",
       canTransition("draft", "open") === false
@@ -225,8 +226,7 @@ function sess(role: string, id: string, name: string, departmentId: string | nul
   // ══ ١٥) قبل الفتح: المكلَّفُ يعمل على مهمّته (قرار المؤسس)، وغيرُه بقفل الفتح
   {
     const byLead = await updateTaskState({ taskId: t1.id, state: "in_progress", session: L });
-    chk("١٥ · القائدُ لا يُحدِّث مهمّةَ غيره نيابةً عنه في أسبوعٍ لم يُفتَح", byLead.ok === false,
-        byLead.ok === false ? byLead.reason : "مرّ!");
+    chk("١٥ · وقائدُ القسم يدير مهامَّ خطته في أسبوعٍ لم يبدأ بعد", byLead.ok, byLead.ok ? "" : byLead.reason);
     const early = await updateTaskState({ taskId: t1.id, state: "in_progress", session: W });
     chk("١٥ · والمكلَّفُ يبدأ مهمّتَه فورَ إسنادها ولو لم يُفتَح الأسبوع", early.ok, early.ok ? "" : early.reason);
     const back = await updateTaskState({ taskId: t1.id, state: "not_started", session: W });
@@ -305,18 +305,15 @@ function sess(role: string, id: string, name: string, departmentId: string | nul
       `معتمَد ${prog1.verifiedPercent}٪ / مُعلَن ${prog1.reportedPercent}٪`
     );
 
-    const selfReview = await reviewTask({ taskId: t1.id, decision: "verified", session: W });
-    chk("٤ · ولا يُصدّق صاحبُ العمل على عمله", selfReview.ok === false,
-        selfReview.ok === false ? selfReview.reason : "مرّ!");
-
     const byMember = await reviewTask({ taskId: t1.id, decision: "verified", session: M });
     chk("ولا يُراجِع عضوٌ شيئاً", byMember.ok === false,
         byMember.ok === false ? byMember.reason : "مرّ!");
 
-    const verified = await reviewTask({
-      taskId: t1.id, decision: "verified", note: "مطابِقةٌ للمعيار", session: E,
-    });
-    chk("والتنفيذي يتحقّق منها", verified.ok, verified.ok ? "" : verified.reason);
+    // قرار المؤسس: التزامُ قائد القسم في خطة قسمه يُقفله بنفسه — ويُحاسَب بنسبة قسمه في اجتماع السبت
+    const verified = await reviewTask({ taskId: t1.id, decision: "verified", note: "مطابِقةٌ للمعيار", session: W });
+    chk("٤ · وقائدُ القسم يُقفل التزامَه في خطة قسمه", verified.ok, verified.ok ? "" : verified.reason);
+    const twice = await reviewTask({ taskId: t1.id, decision: "verified", note: "ثانية", session: E });
+    chk("ولا يُقفَل المُقفَلُ مرّةً ثانية", twice.ok === false, twice.ok === false ? twice.reason.slice(0, 50) : "مرّ!");
 
     const prog2 = await periodProgress(thisWeek.id, dept.id);
     chk(
@@ -333,18 +330,19 @@ function sess(role: string, id: string, name: string, departmentId: string | nul
 
   // ══ ١٢) الإسقاطُ لا يُحتسَب إنجازاً
   {
-    const byLead = await waiveTask({ taskId: t3.id, kind: "waive", reason: "تغيّرت الأولوية", session: L });
-    chk("ولا يُسقِط قائدُ القسم التزاماً", byLead.ok === false,
-        byLead.ok === false ? byLead.reason : "مرّ!");
+    const byMember = await waiveTask({ taskId: t3.id, kind: "waive", reason: "تغيّرت الأولوية", session: M });
+    chk("ولا يُسقِط العضوُ التزاماً", byMember.ok === false,
+        byMember.ok === false ? byMember.reason : "مرّ!");
 
-    const noReason = await waiveTask({ taskId: t3.id, kind: "waive", reason: "  ", session: E });
+    const noReason = await waiveTask({ taskId: t3.id, kind: "waive", reason: "  ", session: L });
     chk("ولا يقع إسقاطٌ بلا سبب", noReason.ok === false,
         noReason.ok === false ? noReason.reason : "مرّ!");
 
+    // خطةُ القسم بيد قائده: يُسقط الالتزامَ بسببٍ مكتوب (والرئيسُ التنفيذيُّ احتياطاً)
     const waived = await waiveTask({
-      taskId: t3.id, kind: "waive", reason: "أُلغي الحدث الذي كان التقرير له", session: E,
+      taskId: t3.id, kind: "waive", reason: "أُلغي الحدث الذي كان التقرير له", session: L,
     });
-    chk("والتنفيذي يُسقِطه بسببٍ مكتوب", waived.ok, waived.ok ? "" : waived.reason);
+    chk("وقائدُ القسم يُسقِطه بسببٍ مكتوب", waived.ok, waived.ok ? "" : waived.reason);
 
     const prog = await periodProgress(thisWeek.id, dept.id);
     chk(
@@ -359,15 +357,15 @@ function sess(role: string, id: string, name: string, departmentId: string | nul
       select: { reason: true, previousJson: true, nextJson: true, actorName: true },
     });
     chk("١٠/٦ · والإسقاطُ مُسجَّلٌ بما كان وما صار ومن قرّر",
-        Boolean(change && change.actorName === exec.fullName && change.reason.length > 0));
+        Boolean(change && change.actorName === lead.fullName && change.reason.length > 0));
   }
 
   // ══ ٢٠/١٠) تمديدُ الموعد يَحفظ الأصلي
   {
     const byWorker = await changeTaskDeadline({
-      taskId: t2.id, newDueAt: new Date(thisWeek.weekStart.getTime() + 9 * DAY), reason: "أحتاج وقتاً", session: W,
+      taskId: t2.id, newDueAt: new Date(thisWeek.weekStart.getTime() + 9 * DAY), reason: "أحتاج وقتاً", session: M,
     });
-    chk("١١ · ولا يُمدِّد صاحبُ المهمّة موعدَها المعتمَد", byWorker.ok === false,
+    chk("١١ · ولا يُمدِّد العضوُ موعدَ مهمّته — يطلبه من قائد قسمه", byWorker.ok === false,
         byWorker.ok === false ? byWorker.reason.slice(0, 60) : "مرّ!");
 
     const original = (await prisma.planTask.findUniqueOrThrow({ where: { id: t2.id } })).originalDueAt;
@@ -645,7 +643,7 @@ function sess(role: string, id: string, name: string, departmentId: string | nul
       const objective = await proposeObjective({
         departmentId: dept.id, title: `هدف قسم ${STAMP}`, goalId: goal.id, session: L,
       });
-      chk("وهدفُ القسم يُقترَح من قائده", objective.ok && objective.status === "proposed");
+      chk("وهدفُ القسم يضعه قائدُه فيسري — بلا اعتمادٍ تنفيذي", objective.ok && objective.status === "approved");
     }
   }
 

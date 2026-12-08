@@ -315,6 +315,8 @@ export default async function DepartmentBoardPage({
   ]);
   const canPlanHere = canPlanDepartment(session, department.id);
   const canReviewHere = canGovernPeriod(session.user.role);
+  // قائدُ القسم يُقفل مهامَّ خطة قسمه كلَّها ويُمدّد ويُسقط (`canManageTask`) — والخطةُ العامة للرئيس التنفيذي
+  const leadsThisDepartment = session.user.role === "department_admin" && session.user.departmentId === department.id;
     return (
       <div className="min-h-screen bg-page">
         <main className="page-shell">
@@ -355,12 +357,8 @@ export default async function DepartmentBoardPage({
               report={curReport}
               canPlan={canPlanHere}
               canReview={canReviewHere}
+              leadsDepartment={leadsThisDepartment}
               theme={theme}
-              readOnlyNote={
-                curPeriod.state === "open" || curPeriod.state === "reopened"
-                  ? undefined
-                  : fmt(L.theWeekIsNothing, stateLabel(curPeriod.state, locale))
-              }
             />
           </Card>
 
@@ -379,6 +377,7 @@ export default async function DepartmentBoardPage({
               report={nextReport}
               canPlan={canPlanHere}
               canReview={canReviewHere}
+              leadsDepartment={leadsThisDepartment}
               theme={theme}
               readOnlyNote={L.beingBuiltNowAnd}
             />

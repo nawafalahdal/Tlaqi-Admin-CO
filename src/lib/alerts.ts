@@ -5,7 +5,7 @@ import type { Session } from "next-auth";
 import { canDecideCommittee } from "@/lib/committees";
 import { canDecideDepartmentRequest } from "@/lib/departments";
 import { canManagePlans } from "@/lib/plans";
-import { canGovernPeriod, OUTSTANDING_STATES } from "@/lib/execution";
+import { OUTSTANDING_STATES } from "@/lib/execution";
 import { improvementCounts } from "@/lib/improvements";
 
 import { getDictionary, type Locale } from "@/i18n";
@@ -44,6 +44,27 @@ export type Alert = {
 
 function canReviewRole(role: string) {
   return role === "executive" || role === "super_admin";
+}
+
+/** **التسليماتُ التي تنتظر قفلَ هذا الحساب** — بقاعدة `canVerifyTask` نفسها: كلُّ مهامّ القسم عند قائده، وما في قسمٍ شغر
+ *  مقعدُ قائده (أو بلا قسم) عند المؤسس والرئيس التنفيذي احتياطاً. فلا يُنبَّه التنفيذيُّ بخطة قسمٍ ليست عليه. */
+async function awaitingMyVerification(role: string, departmentId: string | null): Promise<number> {
+  if (role === "department_admin") {
+    if (!departmentId) return 0;
+    return prisma.planTask.count({ where: { execState: "submitted", departmentId } });
+  }
+  if (!canReviewRole(role)) return 0;
+  const led = await prisma.user.findMany({
+    where: { role: "department_admin", isActive: true, departmentId: { not: null } },
+    select: { departmentId: true },
+  });
+  const ledIds = [...new Set(led.map((u) => u.departmentId!))];
+  return prisma.planTask.count({
+    where: {
+      execState: "submitted",
+      OR: [{ departmentId: null }, ...(ledIds.length ? [{ departmentId: { notIn: ledIds } }] : [{}])],
+    },
+  });
 }
 
 /** يبني تنبيهاتِ صاحبِ حسابٍ إداري (مؤسس، تنفيذي، مسؤول تشغيل، قائد قسم) */
@@ -251,7 +272,7 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
   }
 
   // ── التنفيذ الاستراتيجي: ما عليه فيه، وما ينتظر قرارَه
-  const [myOpenTasks, myOverdueTasks, awaitingVerify, carryNeedsPlan, unopenedNext] =
+  const [myOpenTasks, myOverdueTasks, awaitingVerify, carryNeedsPlan] =
     await Promise.all([
       prisma.planTask.count({
         where: { ownerUserId: userId, execState: { in: OUTSTANDING_STATES } },
@@ -263,9 +284,8 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
           dueAt: { lt: new Date() },
         },
       }),
-      canReviewRole(role)
-        ? prisma.planTask.count({ where: { execState: "submitted" } })
-        : Promise.resolve(0),
+      // ما ينتظر قفلَه منه: القائدُ لمهامّ أعضاء قسمه، والرئيسُ التنفيذي لمهامّ القيادة ولأعضاء قسمٍ بلا قائدٍ نشط
+      awaitingMyVerification(role, me.departmentId ?? null),
       // المُرحَّلُ بلا إقرارٍ في قسمه — يَمنع اعتمادَ خطة الأسبوع
       role === "department_admin" && me.departmentId
         ? prisma.planTask.count({
@@ -277,9 +297,7 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
             },
           })
         : Promise.resolve(0),
-      canGovernPeriod(role)
-        ? prisma.executionPeriod.count({ where: { state: "awaiting_opening" } })
-        : Promise.resolve(0),
+      // ولا تنبيهَ «الأسبوع ينتظر إذنَ الفتح»: الأسبوعُ يُفتَح عند بدايته (قرار المؤسس، ديسمبر ٢٠٢٦)
     ]);
 
   if (myOverdueTasks > 0) {
@@ -307,7 +325,13 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
       tone: "warn",
       title: fmt(L.submissionsAwaitYourVerification, awaitingVerify),
       body: L.noneCountsAsApproved,
-      href: "/admin/execution/review",
+      // القائدُ يُقفل مهامَّ أعضائه من خطة قسمه، والتنفيذيُّ من مساحة المراجعة
+      href:
+        role === "department_admin"
+          ? session.user.departmentSlug
+            ? `/admin/departments/${session.user.departmentSlug}?tab=plan`
+            : "/admin"
+          : "/admin/execution/review",
       cta: L.reviewThem,
     });
   }
@@ -322,17 +346,6 @@ export async function alertsForUser(session: Session, locale: Locale = "ar"): Pr
       cta: L.confirmThem,
     });
   }
-  if (unopenedNext > 0) {
-    alerts.push({
-      id: "exec-open-week",
-      tone: "warn",
-      title: L.theReviewIsComplete,
-      body: L.itDoesNotOpen,
-      href: "/admin/execution",
-      cta: L.openIt,
-    });
-  }
-
   // ── الخطط: خبرٌ لا نقص
   if (freshPlans > 0) {
     alerts.push({

@@ -64,34 +64,48 @@ export type CarrySweepResult = {
 
 /** يُرحّل ما لم يكتمل من فترةٍ إلى التي تليها — ويُغلِق الأولى.
  *
- *  **والكنسُ لا يَفتح شيئاً:** يُنشئ الفترةَ التالية إن لم تكن،
- *  ويُرحّل إليها، ويُغلق السابقة. أما الفتحُ فقرارٌ صريحٌ من الإدارة.
+ *  **وكلُّ أسبوعٍ انقضى يُغلَق، أيّاً كانت حالتُه** (قرار المؤسس، ديسمبر ٢٠٢٦): كان الكنسُ يُغلق ما فُتح بإذنٍ تنفيذيٍّ
+ *  وحده، فالأسبوعُ الذي لم يُفتَح لم يُغلَق ولم يُرحَّل منه شيء. والآن لا إذنَ فتح: الأسبوعُ الجاري يُفتَح عند بدايته
+ *  (`currentAndNextPeriod`)، وكلُّ أسبوعٍ قبله لم يُغلَق يُغلَق هنا ويُرحَّل ما بقي فيه **إلى الأسبوع الجاري** مرّةً واحدة —
+ *  فلا يُعَدّ أسبوعٌ لم يُعمَل فيه ترحيلاً متكرّراً لم يقع.
  *
- *  **ونداؤه مرّتين كنداؤه مرّة:** التفرّدُ على (المهمّة، الفترةِ
- *  المُرحَّلِ إليها) يَرفض الصفَّ الثاني، والعدّادُ لا يُزاد إلا مع
- *  كتابةِ صفِّ الترحيل في معاملةٍ واحدة. */
+ *  **ونداؤه مرّتين كنداؤه مرّة:** التفرّدُ على (المهمّة، الفترةِ المُرحَّلِ إليها) يَرفض الصفَّ الثاني، والعدّادُ لا يُزاد
+ *  إلا مع كتابةِ صفِّ الترحيل في معاملةٍ واحدة. */
 export async function sweepCarryover(opts: {
-  /** الفترةُ التي انتهت — وإن لم تُمرَّر فُهمت الجاريةُ قبل الحاضرة */
+  /** فترةٌ بعينها تُرحَّل إلى التي تليها — وإن لم تُمرَّر كُنس كلُّ أسبوعٍ منقضٍ لم يُغلَق إلى الأسبوع الجاري */
   fromPeriodId?: string;
   now?: Date;
 }): Promise<CarrySweepResult | null> {
   const now = opts.now ?? new Date();
 
-  const from = opts.fromPeriodId
-    ? await prisma.executionPeriod.findUnique({ where: { id: opts.fromPeriodId } })
-    : await prisma.executionPeriod.findFirst({
-        where: { weekStart: { lt: periodStartFor(now) }, state: { in: ["open", "reopened"] } },
-        orderBy: { weekStart: "desc" },
-      });
-  if (!from) return null;
+  if (opts.fromPeriodId) {
+    const from = await prisma.executionPeriod.findUnique({ where: { id: opts.fromPeriodId } });
+    if (!from) return null;
+    // الفترةُ التالية لتلك لا التالية للآن
+    const to = await ensurePeriod(new Date(from.weekStart.getTime() + 7 * 86_400_000));
+    return carryAndClose(from.id, to.id);
+  }
 
-  const to = await ensurePeriod(
-    // الفترةُ التالية لتلك لا التالية للآن: الكنسُ قد يتأخّر يوماً
-    new Date(from.weekStart.getTime() + 7 * 86_400_000)
-  );
+  const stale = await prisma.executionPeriod.findMany({
+    where: { weekStart: { lt: periodStartFor(now) }, state: { not: "closed" } },
+    orderBy: { weekStart: "asc" },
+    select: { id: true },
+  });
+  if (stale.length === 0) return null;
+  const to = await ensurePeriod(periodStartFor(now));
+  const total: CarrySweepResult = { fromPeriodId: stale[stale.length - 1].id, toPeriodId: to.id, carried: 0, skipped: 0, escalated: 0 };
+  for (const from of stale) {
+    const r = await carryAndClose(from.id, to.id);
+    total.carried += r.carried;
+    total.skipped += r.skipped;
+    total.escalated += r.escalated;
+  }
+  return total;
+}
 
+async function carryAndClose(fromId: string, toId: string): Promise<CarrySweepResult> {
   const outstanding = await prisma.planTask.findMany({
-    where: { periodId: from.id, execState: { in: OUTSTANDING_STATES } },
+    where: { periodId: fromId, execState: { in: OUTSTANDING_STATES } },
     select: {
       id: true,
       departmentId: true,
@@ -106,27 +120,25 @@ export async function sweepCarryover(opts: {
   let escalated = 0;
 
   for (const task of outstanding) {
-    // خطةُ القسم في الفترة التالية — تُنشأ إن لم تكن، فلا يُرحَّل إلى عدم
-    const plan = task.departmentId
-      ? await ensureWeekPlan(to.id, task.departmentId)
-      : null;
+    // خطةُ القسم في الفترة المُرحَّل إليها — تُنشأ إن لم تكن، فلا يُرحَّل إلى عدم
+    const plan = task.departmentId ? await ensureWeekPlan(toId, task.departmentId) : null;
 
     try {
       await prisma.$transaction([
         prisma.taskCarryover.create({
           data: {
             taskId: task.id,
-            fromPeriodId: from.id,
-            toPeriodId: to.id,
+            fromPeriodId: fromId,
+            toPeriodId: toId,
             stateAtCarry: task.execState,
           },
         }),
         prisma.planTask.update({
           where: { id: task.id },
           data: {
-            periodId: to.id,
+            periodId: toId,
             planId: plan?.id ?? null,
-            carriedFromPeriodId: from.id,
+            carriedFromPeriodId: fromId,
             carryoverCount: { increment: 1 },
             consecutiveCarryover: { increment: 1 },
             // **السببُ وخطةُ التصحيح يُفرَّغان عمداً**: ما كُتب لأسبوعٍ
@@ -146,11 +158,11 @@ export async function sweepCarryover(opts: {
   }
 
   await prisma.executionPeriod.updateMany({
-    where: { id: from.id, state: { in: ["open", "reopened"] } },
+    where: { id: fromId, state: { not: "closed" } },
     data: { state: "closed", closedAt: new Date(), closedByName: "الكنس اليومي" },
   });
 
-  return { fromPeriodId: from.id, toPeriodId: to.id, carried, skipped, escalated };
+  return { fromPeriodId: fromId, toPeriodId: toId, carried, skipped, escalated };
 }
 
 /** خطةُ قسمٍ في فترة — تُنشأ إن لم تكن، ولا تُكرَّر */

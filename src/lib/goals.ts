@@ -209,7 +209,8 @@ export async function proposeObjective(opts: {
   const title = opts.title.trim();
   if (!title) return { ok: false, reason: "عنوان الهدف مطلوب" };
 
-  const approved = canApproveGoal(opts.session.user.role);
+  // **هدفُ القسم جزءٌ من خطته، وخطتُه بيد قائده** (قرار المؤسس، ديسمبر ٢٠٢٦): يبنيه على توجّه تلاقي العام ويسري فوراً —
+  // والرئيسُ التنفيذيُّ يعتمد الخطةَ العامة وحدها (`createGoal`/`decideGoal`)، لا أهدافَ الأقسام
   const objective = await prisma.departmentObjective.create({
     data: {
       departmentId: opts.departmentId,
@@ -220,26 +221,29 @@ export async function proposeObjective(opts: {
       acceptanceCriteria: opts.acceptanceCriteria?.trim() || null,
       dueDate: opts.dueDate ?? null,
       priority: opts.priority ?? "normal",
-      status: approved ? "approved" : "proposed",
+      status: "approved",
       leadUserId: opts.session.user.role === "department_admin" ? opts.session.user.id : null,
       proposedByName: opts.session.user.name ?? "—",
-      approvedAt: approved ? new Date() : null,
-      approvedByName: approved ? (opts.session.user.name ?? "—") : null,
+      approvedAt: new Date(),
+      approvedByName: opts.session.user.name ?? "—",
     },
     select: { id: true, status: true },
   });
   return { ok: true, id: objective.id, status: objective.status };
 }
 
-/** قرارُ التنفيذي في هدفِ قسم */
+/** القرارُ في هدفِ قسمٍ اقتُرح قبل أن تصير خطةُ القسم بيد قائده — يقضي فيه **قائدُ ذلك القسم** (أو المؤسسُ والرئيسُ
+ *  التنفيذيُّ احتياطاً)، فلا يبقى مقترَحٌ قديمٌ معلّقاً بلا من يقرّره */
 export async function decideObjective(opts: {
   objectiveId: string;
   decision: "approved" | "rejected";
   note?: string | null;
   session: Session;
 }): Promise<{ ok: true; message: string } | { ok: false; reason: string }> {
-  if (!canApproveGoal(opts.session.user.role)) {
-    return { ok: false, reason: "اعتمادُ أهداف الأقسام للمؤسس والرئيس التنفيذي" };
+  const target = await prisma.departmentObjective.findUnique({ where: { id: opts.objectiveId }, select: { departmentId: true } });
+  if (!target) return { ok: false, reason: "الهدف غير موجود" };
+  if (!canPlanDepartment(opts.session, target.departmentId)) {
+    return { ok: false, reason: "أهدافُ القسم يقرّرها قائدُه" };
   }
   const note = opts.note?.trim() || null;
   if (opts.decision === "rejected" && !note) {

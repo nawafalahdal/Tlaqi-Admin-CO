@@ -3,7 +3,7 @@ import type { Session } from "next-auth";
 import type { Prisma } from "@prisma/client";
 import { fromRiyadhParts, toRiyadh, RIYADH_TZ } from "@/lib/riyadh";
 import {
-  canGovernPeriod,
+  canRunWeeklyMeeting,
   previousPeriod,
   unresolvedReviewCount,
   OUTSTANDING_STATES,
@@ -80,8 +80,8 @@ export async function saveMeetingSettings(opts: {
   agendaTemplate?: string | null;
   session: Session;
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (!canGovernPeriod(opts.session.user.role)) {
-    return { ok: false, reason: "إعداداتُ الاجتماع للرئيس التنفيذي — ومعه المؤسس" };
+  if (!canRunWeeklyMeeting(opts.session.user.role)) {
+    return { ok: false, reason: "إعداداتُ الاجتماع لمسؤول المتابعة والتشغيل — ومعه المؤسس والرئيس التنفيذي" };
   }
   if (opts.weekday < 0 || opts.weekday > 6) return { ok: false, reason: "يومُ الأسبوع بين ٠ و٦" };
   if (opts.hour < 0 || opts.hour > 23) return { ok: false, reason: "الساعة بين ٠ و٢٣" };
@@ -284,8 +284,8 @@ export async function markAgendaStage(opts: {
   done: boolean;
   session: Session;
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (!canGovernPeriod(opts.session.user.role)) {
-    return { ok: false, reason: "إدارةُ الأجندة للرئيس التنفيذي — ومعه المؤسس" };
+  if (!canRunWeeklyMeeting(opts.session.user.role)) {
+    return { ok: false, reason: "إدارةُ الأجندة لمسؤول المتابعة والتشغيل — ومعه المؤسس والرئيس التنفيذي" };
   }
   const meeting = await ensureMeeting(opts.periodId);
   if (!meeting) return { ok: false, reason: "الفترة غير موجودة" };
@@ -305,8 +305,8 @@ export async function markMeetingHeld(opts: {
   notes?: string | null;
   session: Session;
 }): Promise<{ ok: true; message: string } | { ok: false; reason: string }> {
-  if (!canGovernPeriod(opts.session.user.role)) {
-    return { ok: false, reason: "إعلانُ الانعقاد للرئيس التنفيذي — ومعه المؤسس" };
+  if (!canRunWeeklyMeeting(opts.session.user.role)) {
+    return { ok: false, reason: "إعلانُ الانعقاد لمسؤول المتابعة والتشغيل — ومعه المؤسس والرئيس التنفيذي" };
   }
   const meeting = await ensureMeeting(opts.periodId);
   if (!meeting) return { ok: false, reason: "الفترة غير موجودة" };
@@ -331,8 +331,8 @@ export async function addMeetingDecision(opts: {
   dueAt?: Date | null;
   session: Session;
 }): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
-  if (!canGovernPeriod(opts.session.user.role)) {
-    return { ok: false, reason: "تسجيلُ القرارات للرئيس التنفيذي — ومعه المؤسس" };
+  if (!canRunWeeklyMeeting(opts.session.user.role)) {
+    return { ok: false, reason: "تسجيلُ القرارات لمسؤول المتابعة والتشغيل — ومعه المؤسس والرئيس التنفيذي" };
   }
   const text = opts.text.trim();
   if (!text) return { ok: false, reason: "نصُّ القرار مطلوب" };

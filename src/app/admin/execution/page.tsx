@@ -9,11 +9,13 @@ import { OPEN_DEPARTMENT_WHERE } from "@/lib/committees";
 import {
   currentAndNextPeriod,
   canGovernPeriod,
-  unresolvedReviewCount,
+  canRunWeeklyMeeting,
   stateLabel,
   periodLabel,
 } from "@/lib/execution";
 import { periodProgress } from "@/lib/progress";
+import { generalPlanProgress } from "@/lib/progressLock";
+import { GeneralPlanProgress } from "@/components/execution/GeneralPlanProgress";
 import { repeatedCarryovers, assessWeekPlan, CARRYOVER_ESCALATION } from "@/lib/carryover";
 import { approvedGoals, pendingProposals, canApproveGoal } from "@/lib/goals";
 import { PageHeader } from "@/components/PageHeader";
@@ -22,10 +24,8 @@ import { GoalWizard } from "./goals/GoalWizard";
 import { goalProgress } from "@/lib/progress";
 import { upcomingMeetings, overdueMeetings } from "@/lib/reviewMeeting";
 import { periodTasks } from "@/lib/executionViews";
-import { PeriodControls } from "@/components/execution/PeriodControls";
 import { ProgressBars } from "@/components/execution/ProgressBars";
 import { TaskCard } from "@/components/execution/TaskCard";
-import { PlanDecision } from "./PlanDecision";
 import { countdownLabel } from "@/lib/riyadh";
 
 import { getLocale, getDictionary } from "@/i18n/server";
@@ -50,6 +50,8 @@ export default async function ExecutionPage() {
   const canGovern = canGovernPeriod(session.user.role);
 
   const { current, next } = await currentAndNextPeriod();
+  const PL = getDictionary(locale).planProgress;
+  const plan = await generalPlanProgress();
 
   const [
     currentProgress,
@@ -60,7 +62,6 @@ export default async function ExecutionPage() {
     proposals,
     meetings,
     lateMeetings,
-    unresolved,
     departments,
     nextPlans,
     leaders,
@@ -73,7 +74,6 @@ export default async function ExecutionPage() {
     pendingProposals(),
     upcomingMeetings(3),
     overdueMeetings(),
-    unresolvedReviewCount(next.id),
     prisma.department.findMany({
       // اللجنةُ ليست وجهةً لشخصٍ ولا لدعوةٍ ولا لخطةٍ ولا لتذكرة — الأقسامُ الأصيلة وحدها
       where: { ...OPEN_DEPARTMENT_WHERE, parentId: null },
@@ -127,7 +127,7 @@ export default async function ExecutionPage() {
           description={L.fromGoalToMilestone}
           actions={
             <>
-              {canGovern && (
+              {canRunWeeklyMeeting(session.user.role) && (
                 <Link href="/admin/execution/review" className="wizard-btn-2">{L.saturdayReviewWorkspace}</Link>
               )}
               {canApprove && goals.length > 0 && (
@@ -137,6 +137,12 @@ export default async function ExecutionPage() {
             </>
           }
         />
+
+        {/* ── أين وصلنا من خطة تلاقي العامة — كما أُقفل في اجتماع السبت */}
+        <Card className="p-4 sm:p-5">
+          <h2 className="mb-3 text-base font-bold">{PL.title}</h2>
+          <GeneralPlanProgress data={plan} L={PL} />
+        </Card>
 
         {/* ── الأسبوعان: الجاري والقادم */}
         <section className="grid gap-4 lg:grid-cols-2">
@@ -155,18 +161,8 @@ export default async function ExecutionPage() {
                 {fmt(L.nextWeek, formatDate(next.weekStart))}</h2>
               <span className="text-[11px] text-black/45">{periodLabel(next.weekStart, undefined, locale)}</span>
             </div>
-            <PeriodControls
-              periodId={next.id}
-              state={next.state}
-              canGovern={canGovern}
-              unresolved={unresolved}
-              theme={theme}
-            />
-            {next.emergencyOpen && (
-              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
-                {fmt(L.openedAsAnException, next.emergencyReason, next.unresolvedAtOpen)}</p>
-            )}
-            <div className="mt-3">
+            {/* لا رفعَ ولا اعتمادَ ولا إذنَ فتح: يسري الأسبوعُ عند بدايته، وخطةُ كل قسمٍ بيد قائده */}
+            <div>
               <ProgressBars b={nextProgress} label={L.nextWeekSPlan} />
             </div>
           </Card>
@@ -191,25 +187,6 @@ export default async function ExecutionPage() {
                       />
                       <h3 className="text-sm font-bold">{plan.department.name}</h3>
                     </div>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        plan.state === "approved"
-                          ? "bg-emerald-100 text-emerald-900"
-                          : plan.state === "submitted"
-                            ? "bg-amber-100 text-amber-900"
-                            : plan.state === "returned"
-                              ? "bg-red-50 text-red-700"
-                              : "bg-black/[0.06] text-black/60"
-                      }`}
-                    >
-                      {plan.state === "approved"
-                        ? L.approved
-                        : plan.state === "submitted"
-                          ? L.submittedForApproval
-                          : plan.state === "returned"
-                            ? L.returned
-                            : L.beingBuilt}
-                    </span>
                   </div>
 
                   {report && (
@@ -242,17 +219,6 @@ export default async function ExecutionPage() {
                     </>
                   )}
 
-                  {plan.decisionNote && (
-                    <p className="mt-2 text-[11px] text-black/45">{fmt(L.decisionNote, plan.decisionNote)}</p>
-                  )}
-
-                  {canGovern && plan.state === "submitted" && (
-                    <PlanDecision
-                      planId={plan.id}
-                      overloaded={Boolean(report?.overloaded)}
-                      theme={theme}
-                    />
-                  )}
                 </Card>
               ))}
             </div>

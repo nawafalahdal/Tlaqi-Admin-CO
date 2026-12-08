@@ -3,6 +3,8 @@
  *  البلاغ: «القسمُ يُنشئ مهمّةً لعضو؛ يراها العضوُ وتفاصيلَها وموعدَها، ثم يُرفض تحديثُها: غيرُ مخوّل / غيرُ مرتبط».
  *  السببُ الجذري (مُعادٌ إنتاجُه): كلُّ أسبوعٍ مقفلٌ للتنفيذ حتى يُفتح بعد دورته كاملة — والعضوُ يرى المهمّةَ قبلها.
  *  قرارُ المؤسس: **المكلَّفُ يعمل على مهمّته فورَ إسنادها** ما لم يُغلَق أسبوعُها؛ وما سواه بقفله.
+ *  وقرارُه بعدها (ديسمبر ٢٠٢٦): **خطةُ القسم بيد قائده** — يبنيها على توجّه تلاقي العام، ويُقفل مهامَّها كلَّها (مهامَّ أعضائه
+ *  ومهامَّه)، ويُمدّد ويُسقط؛ والرئيسُ التنفيذيُّ يعتمد الخطةَ العامة وحدها، ويبقى احتياطاً لقسمٍ شغر مقعدُ قائده.
  *  وفي التسويق: كان المُسنَدُ إليه يفقد حقَّ تحديث مهمّته إن عُدّلت قدراتُه بعد الإسناد — وهي باقيةٌ في «مهامي».
  *
  *  التشغيل على قاعدةٍ اصطناعية: DATABASE_URL=… npx tsx --tsconfig tsconfig.json scripts/e2e-task-lifecycle.ts */
@@ -11,7 +13,9 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/credentials";
 import { currentAndNextPeriod } from "@/lib/execution";
 import { ensureWeekPlan } from "@/lib/carryover";
-import { createTask, updateTaskState, submitTaskWork, reviewTask } from "@/lib/tasks";
+import { createTask, updateTaskState, submitTaskWork, reviewTask, changeTaskDeadline } from "@/lib/tasks";
+import { proposeObjective, createGoal, decideGoal } from "@/lib/goals";
+import { alertsForUser } from "@/lib/alerts";
 import { myTasks } from "@/lib/executionViews";
 import { orgActor } from "@/lib/org/actor";
 import { decideCommittee } from "@/lib/committees";
@@ -37,7 +41,7 @@ const sess = (id: string, role: string, name: string, departmentId: string | nul
   ({ user: { id, role, name, email: `${id}${DOMAIN}`, departmentId, departmentSlug } }) as unknown as Session;
 
 async function main() {
-  const made = { users: [] as string[], members: [] as string[], invites: [] as string[], depts: [] as string[], tasks: [] as string[], campaigns: [] as string[] };
+  const made = { users: [] as string[], members: [] as string[], invites: [] as string[], depts: [] as string[], tasks: [] as string[], campaigns: [] as string[], objectives: [] as string[], goals: [] as string[] };
   const founder = await prisma.user.findFirstOrThrow({ where: { role: "super_admin" }, select: { id: true, fullName: true } });
   const tech = await prisma.department.findFirstOrThrow({ where: { slug: "tech", parentId: null } });
   const mkt = await prisma.department.findFirstOrThrow({ where: { slug: "marketing", parentId: null } });
@@ -102,8 +106,9 @@ async function main() {
     chk("٥ · زميلُه في القسم لا يُحدِّث مهمّتَه", !peer.ok, why(peer));
     const foreign = await updateTaskState({ taskId: t.id, state: "in_progress", session: OUT });
     chk("٥ · ولا عضوُ قسمٍ آخر", !foreign.ok, why(foreign));
-    const byLeadDraft = await updateTaskState({ taskId: t.id, state: "not_started", session: L });
-    chk("٥ · والقائدُ لا يُحدِّثها نيابةً عنه قبل الفتح", !byLeadDraft.ok, why(byLeadDraft));
+    // لا إذنَ فتحٍ للأسبوع بعد الآن: القائدُ يدير خطةَ قسمه في كل أسبوعٍ لم يُغلَق
+    const byLeadDraft = await updateTaskState({ taskId: t.id, state: "in_progress", session: L });
+    chk("٥ · والقائدُ يُحدِّثها في خطة قسمه بلا انتظار إذنِ فتح", byLeadDraft.ok, why(byLeadDraft));
 
     const noEvidence = await submitTaskWork({ taskId: t.id, note: "أنجزتُ التقرير", session: M1 });
     chk("٦ · والتسليمُ بلا دليلٍ يُرفض", !noEvidence.ok);
@@ -115,9 +120,89 @@ async function main() {
 
     const selfReview = await reviewTask({ taskId: t.id, decision: "verified", session: M1 });
     chk("٧ · العضوُ لا يتحقّق من عمله", !selfReview.ok);
+
+    // ── من يُقفل: مهمّةُ العضو عند قائد قسمه — لا زميلُه ولا قائدُ قسمٍ آخر
+    const hrLead = await mkUser("hrlead", "department_admin", hr.id);
+    const HRL = sess(hrLead.id, "department_admin", hrLead.fullName, hr.id, "hr");
+    const otherLead = await reviewTask({ taskId: t.id, decision: "verified", session: HRL });
+    chk("٧أ · قائدُ قسمٍ آخر لا يُقفل مهمّةَ العضو", !otherLead.ok, why(otherLead));
+    const peerVerify = await reviewTask({ taskId: t.id, decision: "verified", session: M2 });
+    chk("٧أ · ولا زميلُه", !peerVerify.ok, why(peerVerify));
+    const leadAlerts = await alertsForUser(L);
+    chk(
+      "٧أ · وقائدُ قسمه يُنبَّه بأن تسليماً ينتظر قفلَه — ورابطُه خطةُ قسمه",
+      leadAlerts.some((a) => a.id === "exec-verify" && a.href.includes("/admin/departments/tech")),
+      leadAlerts.map((a) => a.id).join(",")
+    );
+    const returnNoReason = await reviewTask({ taskId: t.id, decision: "returned", session: L });
+    chk("٧ب · والردُّ بلا سببٍ مكتوب يُرفض", !returnNoReason.ok);
+    const returned = await reviewTask({ taskId: t.id, decision: "returned", note: "ينقص جدول الأرقام", session: L });
+    chk("٧ب · وقائدُ قسمه يردّها بسببٍ مكتوب", returned.ok, why(returned));
+    const resub = await submitTaskWork({ taskId: t.id, note: "أضفتُ الجدول", evidenceUrl: "https://docs.google.com/document/d/abc2", session: M1 });
+    chk("٧ب · فيُعيد العضوُ تسليمَه", resub.ok, why(resub));
+    const verified = await reviewTask({ taskId: t.id, decision: "verified", note: "مطابق", session: L });
+    chk("٧ب · وقائدُ قسمه يُقفلها (يتحقّق منها)", verified.ok, why(verified));
+    const vt = await prisma.planTask.findUniqueOrThrow({ where: { id: t.id }, select: { execState: true, verifiedByName: true } });
+    chk("٧ب · فتصير «متحقَّقاً منها» باسم قائدها", vt.execState === "verified" && vt.verifiedByName === lead.fullName, `${vt.execState} / ${vt.verifiedByName}`);
+
+    // ── التزامُ القائد نفسه: جزءٌ من خطة قسمه، يُقفله بنفسه (قرار المؤسس) — ويُحاسَب بنسبة قسمه في اجتماع السبت
+    const lt = await createTask({
+      planId: plan.id, title: `${MARK} التزامُ القائد`, acceptanceCriteria: "خطةُ الربع مكتوبة", ownerUserId: lead.id,
+      dueAt: new Date(Date.now() + 3 * 86400e3), weight: 1, session: L,
+    });
+    if (lt.ok) made.tasks.push(lt.id);
+    const lsub = lt.ok ? await submitTaskWork({ taskId: lt.id, note: "كتبتُ الخطة", evidenceUrl: "https://docs.google.com/document/d/lead", session: L }) : { ok: false as const, reason: "no lt" };
+    chk("٧ج · القائدُ يرفع تسليمَ التزامه هو", lsub.ok, why(lsub));
+    const hrLeadOnIt = lt.ok ? await reviewTask({ taskId: lt.id, decision: "verified", session: HRL }) : { ok: true as const, message: "" };
+    chk("٧ج · ولا يُقفله قائدُ قسمٍ آخر", !hrLeadOnIt.ok, why(hrLeadOnIt as { ok: boolean; reason?: string }));
+    const selfLead = lt.ok ? await reviewTask({ taskId: lt.id, decision: "verified", note: "اكتملت", session: L }) : { ok: false as const, reason: "no lt" };
+    chk("٧ج · والقائدُ يُقفل التزامَه بنفسه", selfLead.ok, why(selfLead));
+
+    // ── القائدُ يدير خطتَه: يُمدّد الموعدَ بسببه — والعضوُ لا؛ والرئيسُ التنفيذيُّ احتياطٌ لقسمٍ تأخّر قائدُه
+    const t2x = await createTask({
+      planId: plan.id, title: `${MARK} مهمّةٌ تُمدَّد`, acceptanceCriteria: "معيار", ownerMemberId: m1.id,
+      dueAt: new Date(Date.now() + 2 * 86400e3), weight: 1, session: L,
+    });
+    if (t2x.ok) made.tasks.push(t2x.id);
+    const memberExt = t2x.ok ? await changeTaskDeadline({ taskId: t2x.id, newDueAt: new Date(Date.now() + 9 * 86400e3), reason: "أحتاج وقتاً", session: M1 }) : { ok: true as const, message: "" };
+    chk("٧د · العضوُ لا يُمدّد موعدَه", !memberExt.ok, why(memberExt as { ok: boolean; reason?: string }));
+    const noReasonExt = t2x.ok ? await changeTaskDeadline({ taskId: t2x.id, newDueAt: new Date(Date.now() + 9 * 86400e3), reason: " ", session: L }) : { ok: true as const, message: "" };
+    chk("٧د · والتمديدُ بلا سببٍ يُرفض", !noReasonExt.ok);
+    const ext = t2x.ok ? await changeTaskDeadline({ taskId: t2x.id, newDueAt: new Date(Date.now() + 9 * 86400e3), reason: "طلب العضو", session: L }) : { ok: false as const, reason: "no t2x" };
+    chk("٧د · وقائدُ القسم يُمدّد موعدَ مهمّةٍ في خطته بسببٍ مكتوب", ext.ok, why(ext));
+    const extended = t2x.ok ? await prisma.planTask.findUniqueOrThrow({ where: { id: t2x.id }, select: { dueAt: true, originalDueAt: true } }) : null;
+    chk("٧د · والموعدُ الأصليُّ محفوظ", !!extended && extended.originalDueAt.getTime() < extended.dueAt.getTime());
+    const hrExt = t2x.ok ? await changeTaskDeadline({ taskId: t2x.id, newDueAt: new Date(Date.now() + 10 * 86400e3), reason: "x", session: HRL }) : { ok: true as const, message: "" };
+    chk("٧د · ولا يُمدّد قائدُ قسمٍ آخر", !hrExt.ok, why(hrExt as { ok: boolean; reason?: string }));
+    const t3 = await createTask({
+      planId: plan.id, title: `${MARK} مهمّة الزميل`, acceptanceCriteria: "معيار", ownerMemberId: m2.id,
+      dueAt: new Date(Date.now() + 3 * 86400e3), weight: 1, session: L,
+    });
+    if (t3.ok) made.tasks.push(t3.id);
+    if (t3.ok) await submitTaskWork({ taskId: t3.id, note: "تم", evidenceUrl: "https://docs.google.com/document/d/m2", session: M2 });
+    const execFallback = t3.ok ? await reviewTask({ taskId: t3.id, decision: "verified", note: "تأخّر قائدها", session: E }) : { ok: false as const, reason: "no t3" };
+    chk("٧د · وللرئيس التنفيذي أن يُقفل مهمّةَ العضو إن تأخّر قائدُها", execFallback.ok, why(execFallback));
+
+    // ── الهدفُ غيرُ المهمّة: هدفُ القسم من خطته يضعه قائدُه فيسري — والخطةُ العامة للرئيس التنفيذي
+    const obj = await proposeObjective({ departmentId: tech.id, title: `${MARK} هدفُ القسم الرئيسي`, session: L });
+    if (obj.ok) made.objectives.push(obj.id);
+    chk("٧هـ · قائدُ القسم يضع هدفَ قسمه فيسري فوراً — بلا اعتمادٍ تنفيذي", obj.ok && obj.status === "approved", obj.ok ? obj.status : why(obj));
+    const hrObj = await proposeObjective({ departmentId: tech.id, title: `${MARK} هدفٌ لقسمٍ ليس قسمَه`, session: HRL });
+    chk("٧هـ · ولا يضع قائدٌ هدفاً لقسمٍ غير قسمه", !hrObj.ok, why(hrObj));
+    const memberObj = await proposeObjective({ departmentId: tech.id, title: `${MARK} عضوٌ يضع هدفاً`, session: M1 });
+    chk("٧هـ · ولا العضو", !memberObj.ok, why(memberObj));
+    const leadGoal = await createGoal({
+      title: `${MARK} هدفٌ عامٌّ من القائد`, description: "و", rationale: "س", successCriteria: "م",
+      startDate: new Date(), dueDate: new Date(Date.now() + 30 * 86400e3), session: L,
+    });
+    if (leadGoal.ok) made.goals.push(leadGoal.id);
+    chk("٧هـ · وخطةُ تلاقي العامة لا تسري من القائد — يقترحها", leadGoal.ok && leadGoal.status === "proposed", leadGoal.ok ? leadGoal.status : why(leadGoal));
+    const leadDecidesGoal = leadGoal.ok ? await decideGoal({ goalId: leadGoal.id, decision: "approved", session: L }) : { ok: true as const, message: "" };
+    chk("٧هـ · ولا يعتمدها هو", !leadDecidesGoal.ok, why(leadDecidesGoal as { ok: boolean; reason?: string }));
+    const execDecidesGoal = leadGoal.ok ? await decideGoal({ goalId: leadGoal.id, decision: "approved", session: E }) : { ok: false as const, reason: "no goal" };
+    chk("٧هـ · والرئيسُ التنفيذيُّ يعتمد الخطةَ العامة", execDecidesGoal.ok, why(execDecidesGoal));
+
     await prisma.executionPeriod.update({ where: { id: current.id }, data: { state: "open" } });
-    const verified = await reviewTask({ taskId: t.id, decision: "verified", note: "مطابق", session: E });
-    chk("٨ · والتنفيذيُّ يتحقّق بعد فتح الأسبوع", verified.ok, why(verified));
     const t2 = await createTask({
       planId: plan.id, title: `${MARK} مهمّة ثانية`, acceptanceCriteria: "معيار", ownerMemberId: m1.id,
       dueAt: new Date(Date.now() + 3 * 86400e3), weight: 1, session: L,
@@ -196,6 +281,9 @@ async function main() {
     }
   } finally {
     await prisma.planTask.deleteMany({ where: { id: { in: made.tasks } } });
+    await prisma.departmentObjective.deleteMany({ where: { id: { in: made.objectives } } });
+    await prisma.workChange.deleteMany({ where: { goalId: { in: made.goals } } }).catch(() => {});
+    await prisma.strategicGoal.deleteMany({ where: { id: { in: made.goals } } }).catch(() => {});
     for (const c of made.campaigns) await prisma.marketingCampaign.delete({ where: { id: c } }).catch(() => {});
     await prisma.marketingEvent.deleteMany({ where: { OR: [{ actorName: { startsWith: MARK } }, { campaignId: { in: made.campaigns } }] } });
     await prisma.marketingMember.deleteMany({ where: { OR: [{ memberId: { in: made.members } }, { userId: { in: made.users } }] } });

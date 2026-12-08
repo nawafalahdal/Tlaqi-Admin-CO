@@ -106,9 +106,16 @@ export async function ensurePeriod(weekStart: Date) {
   }
 }
 
-/** الفترةُ الجارية والتالية — تُنشَآن إن لم تكونا */
+/** الفترةُ الجارية والتالية — تُنشَآن إن لم تكونا. **والجاريةُ تُفتَح وحدها حين يبدأ أسبوعُها**: لا إذنَ فتحٍ ينتظره أحد */
 export async function currentAndNextPeriod(now: Date = new Date()) {
-  const current = await ensurePeriod(periodStartFor(now));
+  let current = await ensurePeriod(periodStartFor(now));
+  if (PRE_OPEN.includes(current.state)) {
+    await prisma.executionPeriod.updateMany({
+      where: { id: current.id, state: { in: PRE_OPEN } },
+      data: { state: "open", openedAt: now, openedById: null, openedByName: "بدايةُ الأسبوع" },
+    });
+    current = await prisma.executionPeriod.findUniqueOrThrow({ where: { id: current.id } });
+  }
   const next = await ensurePeriod(nextPeriodStartFor(now));
   return { current, next };
 }
@@ -121,10 +128,24 @@ export async function previousPeriod(weekStart: Date) {
   });
 }
 
-/** هل يُكتَب في هذه الفترة؟ — المفتوحةُ وحدها، وما أُعيد فتحُه باستثناء */
+/** هل يُكتَب في هذه الفترة؟ — **كلُّ أسبوعٍ لم يُغلَق** (قرار المؤسس، ديسمبر ٢٠٢٦).
+ *
+ *  كان الأسبوعُ لا يُكتَب فيه حتى يمرّ بدورة اعتمادٍ تنفيذية (رفعٌ ← اعتمادٌ ← مراجعةُ السبت ← إذنُ فتح). والآن خطةُ القسم
+ *  بيد قائده: يبنيها على توجّه تلاقي العام ويعمل عليها هو وأعضاؤه بلا اعتمادٍ من الرئيس التنفيذي — والرئيسُ التنفيذيُّ
+ *  يعتمد الخطةَ العامة وحدها (`goals.ts`). واجتماعُ السبت للمتابعة وقفلِ التقدّم (`progressLock.ts`) لا بوّابةً للعمل.
+ *  والأسبوعُ المُغلَق وحده لا يُكتب فيه: ما لم يكتمل فيه رُحِّل (`sweepCarryover`). */
 export function periodIsWritable(state: PeriodState) {
-  return state === "open" || state === "reopened";
+  return state !== "closed";
 }
+
+/** من يدير اجتماعَ السبت (موعدَه وأجندتَه وقراراتِه) ويُقفل تقدّمَ الأقسام فيه: **مسؤولُ المتابعة والتشغيل** —
+ *  ومعه المؤسسُ والرئيسُ التنفيذي إن غاب أو شغر مقعدُه (قرار المؤسس، ديسمبر ٢٠٢٦) */
+export function canRunWeeklyMeeting(role: string) {
+  return role === "operations_officer" || role === "executive" || role === "super_admin";
+}
+
+/** حالاتُ ما قبل الفتح في المسار القديم — لم يعد أسبوعٌ ينتظر فيها إذناً */
+const PRE_OPEN: PeriodState[] = ["draft", "submitted", "approved_for_review", "awaiting_review", "awaiting_opening"];
 
 /** يَرفض الكتابةَ في فترةٍ غير مفتوحة — ويُسمّي السبب.
  *
@@ -139,18 +160,7 @@ export async function assertPeriodWritable(periodId: string | null | undefined) 
   });
   if (!period) throw new Error("فترة التنفيذ غير موجودة");
   if (periodIsWritable(period.state)) return;
-
-  const why: Record<PeriodState, string> = {
-    draft: "خطةُ هذا الأسبوع ما زالت تُبنى ولم تُفتَح للتنفيذ بعد",
-    submitted: "خطةُ هذا الأسبوع رُفعت للمراجعة التنفيذية ولم تُفتَح بعد",
-    approved_for_review: "الخطة معتمَدةٌ للعرض في اجتماع السبت، ولا يُكتَب فيها قبل فتحها",
-    awaiting_review: "مراجعةُ السبت لم تكتمل بعد — والأسبوع لا يُفتَح قبلها",
-    awaiting_opening: "اكتملت المراجعة وتنتظر إذنَ الفتح من الإدارة التنفيذية",
-    open: "",
-    closed: "هذا الأسبوع أُغلق — وما لم يكتمل فيه رُحِّل إلى الأسبوع التالي",
-    reopened: "",
-  };
-  throw new Error(why[period.state] || "لا يُكتَب في هذه الفترة");
+  throw new Error("هذا الأسبوع أُغلق — وما لم يكتمل فيه رُحِّل إلى الأسبوع التالي");
 }
 
 export type PeriodDecision =
