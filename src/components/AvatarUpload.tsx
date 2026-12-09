@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { uploadMyAvatarAction as uploadMyAvatarAction__server, clearMyAvatarAction as clearMyAvatarAction__server } from "@/app/structure/actions";
 import { Card, Button } from "@/components/ui";
 import type { themeFromColor } from "@/lib/brand";
 import { FileField, clearFileField } from "./FileField";
 import { useTranslations } from "@/i18n/LocaleProvider";
+import { AvatarCropper, exportCrop, hasTransparency, type CropState, type Img } from "./AvatarCropper";
 
 import { guardAction } from "@/lib/actionGuard";
 // فشلُ نقل الإجراء (نسخةٌ سابقة أو انقطاع) يُعاد خطأً في مكانه لا صفحةَ خطأ (`lib/actionGuard`)
@@ -16,6 +17,8 @@ const clearMyAvatarAction = guardAction(clearMyAvatarAction__server);
  *
  *  المعاينة محلّيةٌ قبل الإرسال (`URL.createObjectURL`): يرى الشخص ما
  *  سيُحفَظ قبل أن يُحفَظ، فلا يكتشف الخطأ في الهيكل أمام الفريق.
+ *  **ويضبطها قبل الحفظ** (`AvatarCropper`): حجمَها وموضعَها في الإطار، على لون قسمه — ويُقال له فورَ اختيارها
+ *  أهي مفرَّغةُ الخلفية أم لا، لا بعد حفظها.
  *
  *  والإرشاد مكتوبٌ لا مُفترَض: الشفافية وحدها لا تجعل الصورة لائقة،
  *  فيُقال ما هو المطلوب — وجهٌ واضح، خلفيةٌ مفرَّغة، PNG.
@@ -84,8 +87,16 @@ export function AvatarUpload({
   const [msg, setMsg] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
+  // الصورةُ المحمّلة في المحرّر وحالةُ ضبطها — يُصدَّر منها ما يُحفَظ
+  const crop = useRef<{ img: Img | null; state: CropState | null }>({ img: null, state: null });
+  const [chosenClear, setChosenClear] = useState<boolean | null>(null);
+  const onReady = useCallback((img: Img | null, state: CropState | null) => {
+    const fresh = img !== crop.current.img;
+    crop.current = { img, state };
+    if (fresh) setChosenClear(img ? hasTransparency(img.el) : null);
+  }, []);
 
-  const shown = preview ?? saved;
+  const shown = saved;
 
   return (
     <Card className="p-4 sm:p-5">
@@ -95,10 +106,17 @@ export function AvatarUpload({
         <strong>{L.introStrong}</strong>
         {L.introB}
       </p>
+      {/* التنبيهُ قبل الاختيار لا بعد الحفظ: المفرَّغةُ يظهر خلفها لونُ القسم في الهيكل والبطاقة */}
+      <div className="mt-3 rounded-xl px-3 py-2.5 text-xs leading-relaxed" style={{ background: theme.surface, color: theme.onSurface }}>
+        <p className="font-bold">{L.tipTitle}</p>
+        <p className="mt-0.5">{L.tipBody}</p>
+      </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-4">
+      <div className="mt-4 flex flex-wrap items-start gap-4">
         <div className="shrink-0">
-          {shown ? (
+          {preview ? (
+            <AvatarCropper key={preview} src={preview} backdrop={theme.base} onReady={onReady} />
+          ) : shown ? (
             // eslint-disable-next-line @next/next/no-img-element -- data URL أو معاينة محلّية
             <img
               src={shown}
@@ -124,9 +142,15 @@ export function AvatarUpload({
             onChange={(e) => {
               const f = e.target.files?.[0];
               setMsg(null);
+              setChosenClear(null);
               setPreview(f ? URL.createObjectURL(f) : null);
             }}
           />
+          {preview && chosenClear !== null && (
+            <p className={`rounded-lg px-3 py-2 text-xs leading-relaxed ${chosenClear ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"}`}>
+              {chosenClear ? L.chosenTransparent : L.chosenOpaque}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               theme={theme}
@@ -137,7 +161,10 @@ export function AvatarUpload({
                 setMsg(null);
                 startTransition(async () => {
                   const fd = new FormData();
-                  fd.set("avatar", await shrinkForUpload(f));
+                  // ما ضبطه في الإطار هو ما يُرفع — وإن تعذّر التصدير رُفع الملفُ مصغّراً كما كان
+                  const { img, state } = crop.current;
+                  const framed = img && state ? await exportCrop(img, state).catch(() => null) : null;
+                  fd.set("avatar", framed ?? (await shrinkForUpload(f)));
                   // الإجراء يُعيد خطأه نصّاً. وما يبقى بعده — انقطاعُ
                   // شبكةٍ أو طلبٌ مرفوض — يُقال هنا بدل أن يُسقط الصفحة
                   // في حاجز الأخطاء العام.
@@ -157,8 +184,9 @@ export function AvatarUpload({
                   }
                   // ما حُفِظ هو ما عُوحِّد في الخادم، فتُقرأ الصفحة من
                   // جديد لتُعرَض الصورة المعتمدة لا المعاينة المحلّية
-                  setSaved(preview);
+                  setSaved(framed ? URL.createObjectURL(framed) : preview);
                   setPreview(null);
+                  setChosenClear(null);
                   clearFileField(inputRef.current);
                   setMsg(
                     res.transparent === false
@@ -200,6 +228,7 @@ export function AvatarUpload({
                 variant="ghost"
                 onClick={() => {
                   setPreview(null);
+                  setChosenClear(null);
                   clearFileField(inputRef.current);
                 }}
               >
